@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.54 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.55 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -47,6 +47,29 @@ If a frequency, mode or TX period change stops the session, AutoCQ tells you wha
 ![AutoCQ shows a 40 Hz retune in the status message and log](docs/frequency-stop-demo.png)
 
 **«Как пользоваться»** opens the Russian offline guide. The English offline guide is **docs/user-guide.en.html**. **«Обновления»** opens Updates.
+
+### Remote control
+
+[IC‑7300 station panel](https://ub3dqy.com/en/account/remote/)
+
+Leave the station PC and power supply on. Connect the IC‑7300 over USB and disconnect the amplifier. Keep LogHX, JTDX and AutoCQ on the station PC. Audio stays on the USB connection.
+
+1. Select USB‑D and FIL1 with split off. Set CI‑V address 94h, USB Echo Back ON and 115200 baud. Use IC‑7300‑DATA‑FIL1, IC‑7300‑DATA or IC‑7300 on OmniRig Rig 1. Select OmniRig Rig 1 in JTDX. Run all apps at the same Windows privilege level. If you use LogHX, launch JTDX from its LogHX icon.
+2. Set your session duration and select CQ or monitoring in AutoCQ. Stop automation and return JTDX to receive. Open My account → More → AutoCQ control on the website. Enter your website password and choose Get code. The code is valid for five minutes. Keep it private.
+3. In AutoCQ open «Журнал и дипломы → Удалённое управление». Paste the code and click «Привязать по коду». The account call must match the JTDX call. The password stays on the website. Windows protects the station key under your user account.
+4. Select only bands your connected antenna supports. Set an RF POWER limit. This is the control setting in percent. Check actual output with a meter. Confirm the amplifier is disconnected, click «Разрешить до закрытия AutoCQ» and close the settings window.
+5. Click Take control on the website. While still at the radio, check CAT, JTDX, frequency and RF POWER. Stop AutoCQ and return to receive before changing bands or power. A band change selects the preset for the current FT8 or FT4 mode. Wait until the JTDX and radio frequencies match.
+6. Start AutoCQ authorizes transmission with the settings on the station PC. Pause after QSO lets the exchange finish. STOP requests an immediate halt and releases control. Take control again to restart. The local STOP button also disables remote access.
+
+![Allowed bands and RF POWER limit in AutoCQ](docs/remote-demo.png)
+
+![Web controls](docs/remote-panel.en.png)
+
+Keep the tab visible. If you close it, minimize the browser or lock your phone, AutoCQ sends JTDX a halt request after about 12–15 seconds. If AutoCQ loses contact with the server, its watchdog fires after 8 seconds. Reconnecting never restarts TX. A session started locally is independent of the web link.
+
+The power buttons send CI‑V commands. Loss of CAT alone cannot confirm power off. Power on requires the 13.8 V supply, a working USB connection and OmniRig. Restore JTDX rig control if it disconnects. Test everything beside the radio first, including link loss. Keep an independent way to stop transmission if Windows or JTDX hangs.
+
+The website holds the latest status including the DX call, frequency and counters. No audio or QSO log is sent to the panel. Enable access each time AutoCQ starts. To unlink, click Unlink station on the website and «Забыть привязку» in AutoCQ. Pair again after a password change or 90 days of inactivity.
 
 ### Pause after a QSO
 

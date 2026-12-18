@@ -163,6 +163,7 @@ class AutoCqTests
             {
                 UpdateTests.RunAll(Run, args.Length > 1 ? args[1] : null);
                 BugReportTests.RunAll(Run);
+                RemoteTests.RunAll(Run);
                 OperatorToolsTests.RunAll(Run);
                 PauseTests.RunAll(Run);
                 ListeningTests.RunAll(Run);

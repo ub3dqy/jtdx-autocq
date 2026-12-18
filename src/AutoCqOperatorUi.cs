@@ -41,6 +41,7 @@ namespace JtdxAutoCq
             menu.Items.Add("Дежурный приём", null, delegate { Guard(ShowListening); });
             menu.Items.Add("Где меня слышат", null, delegate { Guard(ShowPropagation); });
             menu.Items.Add("Декодирование JTDX", null, delegate { Guard(ShowDecodeDiagnostics); });
+            menu.Items.Add("Удалённое управление", null, delegate { Guard(ShowRemote); });
             menu.Items.Add("Разбор сеанса", null, delegate { Guard(ShowSessionTrace); });
             menu.Items.Add("Итоги сеанса", null, delegate { Guard(ShowSessionSummary); });
             menu.Opening += delegate {
@@ -147,7 +148,7 @@ namespace JtdxAutoCq
             else if (!demo) Log("История связей загружена из журнала " + LogbookName(history.Path) + ".");
             startingWithHistory = false;
             UpdateUi();
-            Guard(() => StartRadioSession(null));
+            if (!FinishRemoteStart()) Guard(() => StartRadioSession(null));
         }
 
         void ShowAwards()
@@ -166,6 +167,7 @@ namespace JtdxAutoCq
 
         void HaltAutomation()
         {
+            DisableRemote();
             ++historyStartRequest;
             startingWithHistory = false;
             StopTraced("Остановлено оператором.", true);

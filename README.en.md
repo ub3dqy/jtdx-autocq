@@ -91,6 +91,12 @@ The same menu lets you save settings under a name and check **«Итоги се�
 
 ![Finding DXCC targets using the main logbook](docs/dxcc-targets-demo.png)
 
+## IC‑7300 station panel
+
+Open the [station panel](https://ub3dqy.com/en/account/remote/) on a phone or computer to see the current DX call, TX state and time remaining. You can start AutoCQ, pause after a QSO, resume or halt TX. With an IC‑7300 you can also turn the radio on or off, change bands and adjust RF POWER. Enable access on the station PC first. [Link your station](USER-GUIDE.en.md#remote-control)
+
+![Web controls](docs/remote-panel.en.png)
+
 ## Listening, pausing and reviewing a session
 
 - **Pause after a QSO.** Finish the current exchange, leave JTDX receiving, and resume with the same time remaining and queue. [How to pause](USER-GUIDE.en.md#pause-after-a-qso)

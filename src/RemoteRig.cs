@@ -1,0 +1,248 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace JtdxAutoCq
+{
+    internal static class RemoteBands
+    {
+        internal static readonly int[] Meters = { 160, 80, 40, 30, 20, 17, 15, 12, 10, 6 };
+        static readonly int[] Eight = { 1840000, 3573000, 7074000, 10136000, 14074000, 18100000, 21074000, 24915000, 28074000, 50313000 };
+        static readonly int[] Four = { 0, 3575000, 7047500, 10140000, 14080000, 18104000, 21140000, 24919000, 28180000, 50318000 };
+
+        internal static int Frequency(string mode, int band)
+        {
+            int i = Array.IndexOf(Meters, band);
+            return i < 0 ? 0 : mode == "FT8" ? Eight[i] : mode == "FT4" ? Four[i] : 0;
+        }
+
+        internal static bool Allowed(string mode, int[] bands, int hz)
+        { return hz > 0 && bands.Any(b => Frequency(mode, b) == hz); }
+    }
+
+    internal sealed class RigSnapshot
+    {
+        internal bool Online, Sleeping, Data, Receive;
+        internal int Hertz, Power = -1;
+        internal string Result = "cat";
+        internal bool Ready(int hz, int cap)
+        { return Online && Receive && Data && Hertz == hz && Power >= 1 && Power <= cap; }
+    }
+
+    // OmniRig owns the serial port. Only the fixed operations below are exposed.
+    internal static class Icom7300
+    {
+        internal static string FrequencyBcd(int hz)
+        {
+            string digits = hz.ToString("D10", CultureInfo.InvariantCulture);
+            return String.Concat(Enumerable.Range(0,5).Select(i => digits.Substring(8-2*i,2)));
+        }
+
+        internal static int PowerValue(int percent)
+        {
+            if (percent < 1 || percent > 100) throw new ArgumentOutOfRangeException();
+            return (255 * percent + 50) / 100;
+        }
+
+        internal static string Frame(string body)
+        {
+            string prefix = body == "1801" ? String.Concat(Enumerable.Repeat("FE",150)) : "";
+            return prefix + "FEFE94E0" + body + "FD";
+        }
+
+        internal static string Decode(string frame, string input)
+        {
+            if (input.StartsWith(frame, StringComparison.Ordinal)) input = input.Substring(frame.Length);
+            if (input.Length < 12 || !input.StartsWith("FEFEE094", StringComparison.Ordinal) || !input.EndsWith("FD", StringComparison.Ordinal))
+                throw new InvalidOperationException();
+            return input.Substring(8,input.Length-10);
+        }
+
+        static int ReadPower(Func<string,int,string> ask)
+        {
+            string value = ask("140A", 4);
+            int raw;
+            if (value.Length != 8 || !value.StartsWith("140A",StringComparison.Ordinal)
+                || !Int32.TryParse(value.Substring(4),NumberStyles.None,CultureInfo.InvariantCulture,out raw) || raw > 255)
+                throw new InvalidOperationException();
+            return (100*raw + 127)/255;
+        }
+
+        static int ReadFrequency(Func<string,int,string> ask)
+        {
+            string value = ask("03",6);
+            if (value.Length != 12 || !value.StartsWith("03",StringComparison.Ordinal)) throw new InvalidOperationException();
+            string hz = String.Concat(Enumerable.Range(0,5).Select(i => value.Substring(10-2*i,2)));
+            return Int32.Parse(hz,NumberStyles.None,CultureInfo.InvariantCulture);
+        }
+
+        internal static RigSnapshot Run(int status, string action, int value, int expected, int cap,
+            Func<string,int,string> ask, Func<bool> valid)
+        {
+            var s = new RigSnapshot();
+            if (status == 3)
+            {
+                s.Sleeping = true;
+                if (action == "on" && valid()) { ask("1801",0); s.Result = "on_sent"; }
+                return s;
+            }
+            if (status != 4 || action == "on") return s;
+            if (ask("1C00",3) != "1C0000") { s.Result = "busy"; return s; }
+            s.Receive = true;
+            s.Hertz = ReadFrequency(ask);
+            s.Power = ReadPower(ask);
+            s.Data = ask("2600",5) == "2600010101" && ask("0F",2) == "0F00";
+            s.Online = true;
+            if (action == "read") { s.Result = "ok"; return s; }
+            if (s.Hertz != expected || !valid()) { s.Result = "stale"; return s; }
+            if (action == "start" || action == "resume")
+            {
+                s.Result = s.Ready(expected, cap) && s.Power == value ? "ok" : "check";
+                return s;
+            }
+            if (action == "power" && (value < 1 || value > cap || cap > 100) ||
+                action == "band" && (!s.Data || value <= 0 || !RemoteBands.Meters.Any(b =>
+                    RemoteBands.Frequency("FT8",b) == value || RemoteBands.Frequency("FT4",b) == value)))
+            { s.Result = "denied"; return s; }
+            if (ask("1C00",3) != "1C0000" || !valid()) { s.Result = "busy"; return s; }
+            if (action == "off")
+            {
+                ask("1800",0);
+                return new RigSnapshot { Result="off_sent" };
+            }
+            if (action == "power")
+            {
+                if (ask("140A"+PowerValue(value).ToString("D4",CultureInfo.InvariantCulture),1) != "FB")
+                    return new RigSnapshot();
+                s.Power = ReadPower(ask);
+                s.Result = s.Power == value ? "ok" : "check";
+            }
+            if (action == "band")
+            {
+                if (ask("05"+FrequencyBcd(value),1) != "FB") return new RigSnapshot();
+                s.Hertz = ReadFrequency(ask);
+                s.Data = ask("2600",5) == "2600010101";
+                s.Result = s.Hertz == value && s.Data ? "ok" : "check";
+            }
+            return s;
+        }
+    }
+
+    [ComVisible(true), Guid("2219175F-E561-47E7-AD17-73C4D8891AA1"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+    public interface IRemoteRigEvents
+    {
+        [DispId(1)] void VisibleChange();
+        [DispId(2)] void RigTypeChange(int number);
+        [DispId(3)] void StatusChange(int number);
+        [DispId(4)] void ParamsChange(int number,int flags);
+        [DispId(5)] void CustomReply(int number,object cmd,object reply);
+    }
+
+    [ComVisible(true),ClassInterface(ClassInterfaceType.None)]
+    public sealed class RemoteOmniRig : IRemoteRigEvents
+    {
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access,bool inherit,int id);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+        [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,int access,out IntPtr token);
+        [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token,int info,out int elevation,int size,out int read);
+
+        static int Elevation(int id)
+        {
+            IntPtr process = OpenProcess(0x1000,false,id);
+            if (process == IntPtr.Zero) return -1;
+            try
+            {
+                IntPtr token;
+                if (!OpenProcessToken(process,8,out token)) return -1;
+                try
+                {
+                    int elevated, read;
+                    return GetTokenInformation(token,20,out elevated,4,out read) ? elevated : -1;
+                }
+                finally { CloseHandle(token); }
+            }
+            finally { CloseHandle(process); }
+        }
+
+        internal static void VerifyAccess()
+        {
+            Process[] processes = Process.GetProcessesByName("OmniRig");
+            try
+            {
+                if (processes.Length != 1)
+                    throw new InvalidOperationException("Для пульта запустите один экземпляр OmniRig с IC-7300 на Rig 1.");
+                using (var app = Process.GetCurrentProcess())
+                {
+                    int level = Elevation(processes[0].Id);
+                    if (level < 0 || Elevation(app.Id) != level)
+                        throw new InvalidOperationException("У AutoCQ и OmniRig разные права. Перезапустите LogHX, JTDX, OmniRig и AutoCQ с одинаковыми правами Windows.");
+                }
+            }
+            finally { foreach (Process item in processes) item.Dispose(); }
+        }
+
+        dynamic rig;
+        string expected, received;
+        Func<bool> valid;
+        public void VisibleChange() {}
+        public void RigTypeChange(int n) {}
+        public void StatusChange(int n) {}
+        public void ParamsChange(int n,int f) {}
+        static string Hex(object bytes)
+        { return bytes is byte[] ? BitConverter.ToString((byte[])bytes).Replace("-","") : ""; }
+        public void CustomReply(int number, object cmd, object reply)
+        { if (number == 1 && Hex(cmd) == expected) received = Hex(reply); }
+
+        string Query(string body, int replySize)
+        {
+            expected = Icom7300.Frame(body);
+            byte[] bytes = new byte[expected.Length / 2];
+            for (int i=0; i<bytes.Length; ++i) bytes[i] = Convert.ToByte(expected.Substring(2*i,2),16);
+            received = null;
+            // CI-V USB Echo Back ON. For power commands only the echo is expected.
+            int size = bytes.Length + (replySize == 0 ? 0 : replySize + 5);
+            if (!valid() || (body == "1801" ? (int)rig.Status != 3 :
+                ((int)rig.Status != 4 || (int)rig.Tx != 0x200000))) throw new InvalidOperationException();
+            rig.SendCustomCommand(bytes,size,"");
+            var clock = Stopwatch.StartNew();
+            while (received == null && clock.ElapsedMilliseconds < 1200)
+            { Application.DoEvents(); Thread.Sleep(8); }
+            if (replySize == 0) return "";
+            if (received == null) throw new TimeoutException();
+            return Icom7300.Decode(expected,received);
+        }
+
+        internal RigSnapshot Execute(string action, int value, int hz, int cap, Func<bool> permitted)
+        {
+            VerifyAccess();
+            if (!permitted()) return new RigSnapshot();
+            valid = permitted;
+            object omni = Activator.CreateInstance(Type.GetTypeFromProgID("OmniRig.OmniRigX",true));
+            IConnectionPoint cp = null;
+            int cookie = 0;
+            try
+            {
+                rig = ((dynamic)omni).Rig1;
+                string model = (string)rig.RigType;
+                if (model != "IC-7300-DATA-FIL1" && model != "IC-7300-DATA" && model != "IC-7300")
+                    return new RigSnapshot();
+                Guid g = typeof(IRemoteRigEvents).GUID;
+                ((IConnectionPointContainer)omni).FindConnectionPoint(ref g,out cp);
+                cp.Advise(this,out cookie);
+                return Icom7300.Run((int)rig.Status,action,value,hz,cap,Query,permitted);
+            }
+            finally
+            {
+                if (cp != null && cookie != 0) cp.Unadvise(cookie);
+                if (cp != null) Marshal.ReleaseComObject(cp);
+                if (rig != null) Marshal.ReleaseComObject((object)rig);
+                Marshal.ReleaseComObject(omni);
+            }
+        }
+    }
+}

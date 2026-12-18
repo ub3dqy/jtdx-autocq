@@ -21,7 +21,7 @@ $program = Join-Path $build 'JTDX-AutoCQ.exe'
 [void] [IO.Directory]::CreateDirectory($build)
 $files = @(Get-ChildItem -LiteralPath $source -Filter '*.cs' -File | Sort-Object Name | Select-Object -ExpandProperty FullName)
 $references = @('/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Xml.dll','/r:System.Core.dll',
-    '/r:System.Runtime.Serialization.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
+    '/r:System.Security.dll','/r:System.Web.Extensions.dll','/r:Microsoft.CSharp.dll','/r:System.Runtime.Serialization.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
 $helper = Join-Path $PSScriptRoot 'Update-AutoCQ.ps1'
 $logReader = Join-Path $build 'LogHxReader.exe'
 & $compiler /nologo /target:exe /platform:x86 /optimize+ /codepage:65001 "/out:$logReader" /r:System.Data.dll /r:System.Core.dll (Join-Path $PSScriptRoot 'tools/LogHxReader.cs')

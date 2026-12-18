@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.54.0")]
-[assembly: AssemblyFileVersion("0.9.54.0")]
+[assembly: AssemblyVersion("0.9.55.0")]
+[assembly: AssemblyFileVersion("0.9.55.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.54";
+        const string ModuleVersion = "0.9.55";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -1021,6 +1021,9 @@ namespace JtdxAutoCq
                 tail.Reset(); direction = settings.Direction();
             }
             DateTime started = DateTime.UtcNow;
+            if (remote != null && remote.Owned && (remote.Lost(remote.Clock.ElapsedMilliseconds)
+                || remote.Clock.ElapsedMilliseconds >= remoteStartUntil))
+                throw new InvalidOperationException("Срок команды пульта истёк.");
             engine.Start(started, search, expeditions);
             sessionTrace.Start(started, engine.Status, engine.Options, engine.UseNativeSelection,
                 expeditions != null ? "Экспедиции" : search != null ? "HAMLOG" : engine.Monitoring ? "Мониторинг" : "Автомат CQ");
@@ -1191,6 +1194,7 @@ namespace JtdxAutoCq
         {
             try
             {
+                if (!demo && remote != null) RemoteTick();
                 if (demo) DemoTick();
                 else
                 {
@@ -1240,7 +1244,7 @@ namespace JtdxAutoCq
         }
         void UpdateUi()
         {
-            start.Enabled = !startingWithHistory && !engine.Armed && (demo || (client != null && clientVersion == "2.2.160-32A-rc10"));
+            start.Enabled = remotePending == null && !startingWithHistory && !engine.Armed && (demo || (client != null && clientVersion == "2.2.160-32A-rc10"));
             start.BackColor = start.Enabled ? Teal : Color.FromArgb(226, 235, 235);
             start.FlatAppearance.BorderColor = start.Enabled ? Teal : Color.FromArgb(199, 213, 215);
             pauseAfterQso.Text = engine.Paused ? "Продолжить" : engine.PauseRequested ? "Завершаю связь…" : "Пауза после QSO";
@@ -1450,6 +1454,7 @@ namespace JtdxAutoCq
         }
         void ClosingForm(object sender, FormClosingEventArgs e)
         {
+            DisableRemote();
             engine.Stop("Автомат выключен.", true);
             SaveOperatorState();
             if (!demo && JtdxPatcher.IsRunning() && settings.Record != null)

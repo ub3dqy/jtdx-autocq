@@ -16,7 +16,7 @@ static class TestPackage
             if(prepared.JtdxSha256!=JtdxPatcher.PatchedHash)throw new Exception("Native patch version does not match the updater manifest.");
             string directory=Path.Combine(destination,"package");
             if(!File.Exists(Path.Combine(directory,"docs/bug-report-demo.png")))throw new Exception("Missing bug report screenshot.");
-            foreach (string file in new[] { "frequency-stop-demo.png", "signoff-retry-demo.png", "expeditions-demo.png", "logbook-source-demo.png", "profiles-demo.png", "dxcc-targets-demo.png",
+            foreach (string file in new[] { "remote-panel.ru.png", "remote-panel.en.png", "remote-demo.png", "frequency-stop-demo.png", "signoff-retry-demo.png", "expeditions-demo.png", "logbook-source-demo.png", "profiles-demo.png", "dxcc-targets-demo.png",
                 "station-reason-demo.png", "session-summary-demo.png", "awards-demo.png", "award-goals-demo.png",
                 "session-trace-demo.png", "pause-qso-demo.png", "listening-demo.png", "propagation-demo.png",
                 "decode-diagnostics-demo.png", "log-recovery-demo.png",

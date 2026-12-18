@@ -50,6 +50,7 @@ static class RenderScreenshots
             Invoke(main, "UpdateUi");
             Save(main, Path.Combine(directory, "pause-qso-demo.png"));
             var demos = new Dictionary<string, string> {
+                { "RemoteDemoForm", "remote-demo.png" },
                 { "TraceDemoForm", "session-trace-demo.png" },
                 { "ListeningDemoForm", "listening-demo.png" },
                 { "PropagationDemoForm", "propagation-demo.png" },
