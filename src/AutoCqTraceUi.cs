@@ -33,6 +33,7 @@ namespace JtdxAutoCq
             DateTime now = DateTime.UtcNow;
             if (engine.Paused)
             {
+                RequireRadio();
                 TraceAction(TraceEvent.Resume, "Продолжить сеанс");
                 engine.Resume(now);
             }

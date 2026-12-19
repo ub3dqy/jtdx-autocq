@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.57 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.58 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -67,9 +67,21 @@ Leave the station PC and power supply on. Connect the IC‑7300 over USB and dis
 
 Keep the tab visible. If you close it, minimize the browser or lock your phone, AutoCQ sends JTDX a halt request after about 12–15 seconds. If AutoCQ loses contact with the server, its watchdog fires after 8 seconds. Reconnecting never restarts TX. A session started locally is independent of the web link.
 
-The power buttons send CI‑V commands. Loss of CAT alone cannot confirm power off. Power on requires the 13.8 V supply, a working USB connection and OmniRig. Restore JTDX rig control if it disconnects. Test everything beside the radio first, including link loss. Keep an independent way to stop transmission if Windows or JTDX hangs.
+The power buttons send CI‑V commands. Loss of CAT alone cannot confirm power off. Power on requires the 13.8 V supply, a working USB connection and OmniRig. Test everything beside the radio first, including link loss. Keep an independent way to stop transmission if Windows or JTDX hangs.
 
 The website holds the latest status including the DX call, frequency and counters. Your QSO log stays local. Optional audio travels directly between browsers. Enable access each time AutoCQ starts. To unlink, click Unlink station on the website and «Забыть привязку» in AutoCQ. Pair again after a password change or 90 days of inactivity.
+
+### Restoring CAT in JTDX
+
+You may see decoded stations while the dial stays frozen and the dot next to it is red. Audio has returned, but JTDX still has no rig control. Leave automation off. Once the IC‑7300 confirms receive mode through OmniRig, AutoCQ invokes Retry in JTDX. This works even if you have never enabled USB recovery.
+
+Open «Журнал и дипломы → IC-7300 · USB и запуск JTDX». The «Связь JTDX с трансивером» panel shows what AutoCQ is waiting for. AutoCQ checks the CAT connection inside JTDX, gets a fresh receive status and compares the JTDX dial with the IC‑7300. If they differ, it shows both readings in hertz.
+
+Start and Resume stay locked on both the PC and the web panel until the checks pass. This applies to every mode, including award and expedition monitoring. Once the connection returns, check the dial and incoming signals. Start your chosen mode when ready.
+
+If all three attempts fail, Start stays locked. Check power, USB and OmniRig Rig 1. On the station PC, click the red dot in JTDX, then Retry. If the error persists, click Show Details.
+
+When upgrading to 0.9.58, close JTDX before installing the update. Click «1. Подготовить» in AutoCQ, then launch JTDX as usual. The CAT check requires the updated rc10 add-on.
 
 ### USB recovery and JTDX startup
 

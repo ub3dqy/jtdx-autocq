@@ -49,7 +49,7 @@ namespace JtdxAutoCq
                 source.Enabled = !engine.Armed && !startingWithHistory;
                 targets.Enabled = source.Enabled && !loadingTargets;
                 awards.Enabled = targets.Enabled;
-                awardMonitor.Enabled = awards.Enabled && engine.Status != null && !engine.Status.TxEnabled && !engine.Status.Transmitting
+                awardMonitor.Enabled = CanStartRadio && awards.Enabled && engine.Status != null && !engine.Status.TxEnabled && !engine.Status.Transmitting
                     && preferences.Awards.Programs.Any(program => program.Selected && program.CanSelectForSearch(DateTime.UtcNow));
                 profiles.Enabled = !startingWithHistory;
             };
@@ -124,7 +124,8 @@ namespace JtdxAutoCq
 
         void StartAutomation()
         {
-            if (startingWithHistory || engine.Armed || UsbBusy || correctingDial) return;
+            if (startingWithHistory || engine.Armed) return;
+            RequireRadio();
             string file = PrimaryLogbook();
             int request = ++historyStartRequest;
             startingWithHistory = true;
@@ -168,6 +169,7 @@ namespace JtdxAutoCq
 
         void HaltAutomation()
         {
+            if (cat != null && !CatNative) cat.Cancel();
             ++usbEpoch; ++dialEpoch; startupDial=null;
             if (usb!=null && usb.State=="waiting") usb.Cancel();
             DisableRemote();

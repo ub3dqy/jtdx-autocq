@@ -27,6 +27,7 @@ namespace JtdxAutoCq
         {
             Suppressed=true;
             seen=false;
+            confirmations=0;
             State="manual";
             misses=0;
         }

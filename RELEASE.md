@@ -1,17 +1,17 @@
-# AutoCQ 0.9.57
+# AutoCQ 0.9.58
 
 ## Русский
 
-AutoCQ запоминает разрешение на автоматическое восстановление USB для вашего IC‑7300 и его порта. При следующем запуске программа дождётся приёма и проверит, что частота в JTDX совпадает с показаниями OmniRig.
+После включения IC‑7300 с телефона AutoCQ проверяет, управляет ли JTDX трансивером. Если у частоты горит красный кружок, AutoCQ дождётся ответа от станции на приёме и до трёх раз попробует восстановить CAT через «Повторить».
 
-Откройте «Журнал и дипломы → IC-7300 · USB и запуск JTDX». Если разрешение ещё не сохранено, нажмите «Разрешить восстановление USB» один раз. Чтобы удалить разрешение, нажмите «Выключить восстановление USB». Это можно сделать даже без трансивера.
+Запуск и продолжение после паузы заблокированы на компьютере и на пульте, пока JTDX не подтвердит связь и приём, а частота не совпадёт с показаниями IC‑7300. Автомат остаётся выключенным до вашей команды.
 
-Права администратора по-прежнему нужны. Доступ с сайта включается отдельно. После сбоя автомат остаётся выключенным. [Инструкция](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#восстановление-usb-и-запуск-jtdx)
+**Перед установкой закройте JTDX.** После обновления нажмите «1. Подготовить» и запустите JTDX обычным способом. В комплект входит обновлённое дополнение для rc10. [Как проверить связь](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#восстановление-cat-в-jtdx)
 
 ## English
 
-AutoCQ remembers permission to recover the USB connection for your IC‑7300 and its port. On the next launch, AutoCQ waits for receive mode and checks that JTDX and OmniRig agree on the frequency.
+After you power on your IC‑7300 from your phone, AutoCQ checks rig control inside JTDX. If the dot next to the dial stays red, AutoCQ waits for the radio to confirm receive mode and invokes Retry in JTDX up to three times.
 
-Open «Журнал и дипломы → IC-7300 · USB и запуск JTDX». If permission has yet to be saved, click «Разрешить восстановление USB» once. To remove permission, click «Выключить восстановление USB» even if the radio is disconnected.
+Start and Resume stay locked on both the station PC and the web panel until JTDX confirms CAT and receive mode and the dial matches the IC‑7300. You decide when to restart automation.
 
-Administrator privileges are still required. Enable website access separately. Automation stays off after a fault. [Guide](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
+**Close JTDX before installing the update.** Then click «1. Подготовить» and open JTDX as usual. This release includes an updated rc10 add-on. [Check the connection](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#restoring-cat-in-jtdx)

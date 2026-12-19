@@ -126,6 +126,7 @@ namespace JtdxAutoCq
         {
             usbLastStatus=DateTime.UtcNow;
             long now=icomClock.ElapsedMilliseconds;
+            if (cat!=null) cat.Status(now,s);
             if (s.Transmitting || s.TxEnabled)
             {
                 if (usb!=null) usb.Transmit(now);
@@ -200,6 +201,7 @@ namespace JtdxAutoCq
             usbPermission.Save(target.PermissionKey);
             usbTarget=target;
             usb=new UsbRecovery();
+            if (cat==null) cat=new CatRecovery();
             nextUsbCheck=0;
             IcomReport("Восстановление USB включено. Разрешение сохранено для "+target.Port+".");
         }
@@ -234,6 +236,7 @@ namespace JtdxAutoCq
                     usbRestoring=false;
                     long at=icomClock.ElapsedMilliseconds;
                     if (epoch!=usbEpoch || usb!=null || !usbPermission.Saved || !RemoteConnected()) return;
+                    if (reason==null && !CatNative) reason="Разрешение USB сохранено. Жду восстановления CAT в JTDX.";
                     if (reason==null && at-now<6000)
                         usb=usbPermission.Resume(target.PermissionKey,proof,(long)engine.Status.Frequency,UsbSetupIdle(),at);
                     if (usb==null)
@@ -243,6 +246,7 @@ namespace JtdxAutoCq
                         return;
                     }
                     usbTarget=target;
+                    if (cat==null) cat=new CatRecovery();
                     nextUsbCheck=at+4000;
                     IcomReport("Восстановление USB включено по сохранённому разрешению. Порт "+target.Port+".");
                 });
@@ -272,7 +276,9 @@ namespace JtdxAutoCq
 
         void IcomError(string line)
         {
-            if (usb==null || line.IndexOf("Rig control error:",StringComparison.OrdinalIgnoreCase)<0) return;
+            if (line.IndexOf("Rig control error:",StringComparison.OrdinalIgnoreCase)<0) return;
+            CatFault();
+            if (usb==null) return;
             if (line.IndexOf("at TX",StringComparison.OrdinalIgnoreCase)>=0)
             {
                 usb.Transmit(icomClock.ElapsedMilliseconds);
@@ -319,6 +325,8 @@ namespace JtdxAutoCq
             nextUsbCheck=now+4000; usbCheckSince=now;
             usbReading=true;
             int token=usbPollEpoch;
+            CatRecovery check=cat;
+            int catEpoch=check==null ? 0 : check.Epoch;
             bool needProof=p.NeedsProof(now);
             bool mayQuery=!PossibleTx && !engine.Armed && !startingWithHistory;
             var target=usbTarget;
@@ -339,6 +347,7 @@ namespace JtdxAutoCq
                     usbReading=false;
                     long at=icomClock.ElapsedMilliseconds;
                     if (p!=usb || usbRunning || token!=usbPollEpoch || at-now>=6000 || p.Suppressed) return;
+                    if (status!=4 && check!=null && check==cat) check.Radio(catEpoch,now,null);
                     if (status<3 || status>5)
                     {
                         if (p.State=="waiting" || p.State=="blocked")
@@ -349,8 +358,10 @@ namespace JtdxAutoCq
                         return;
                     }
                     bool tx=PossibleTx || status==5;
-                    bool verified=proof!=null && proof.Receive && proof.Online && RemoteConnected() &&
-                        proof.Hertz==(long)engine.Status.Frequency && !tx && usbLastStatus>usbFreshAfter;
+                    if (proof!=null && check!=null && check==cat) check.Radio(catEpoch,now,proof);
+                    bool verified=check!=null && check==cat && check.Epoch==catEpoch &&
+                        proof!=null && proof.Receive && proof.Online && RemoteConnected() &&
+                        check.Ready(at,(long)engine.Status.Frequency) && !tx && usbLastStatus>usbFreshAfter;
                     string before=p.State;
                     bool attempt=p.Sample(at,status>=4,verified,UsbIdle,tx);
                     if (before!=p.State)
@@ -358,7 +369,7 @@ namespace JtdxAutoCq
                         if (p.State=="recovered")
                         {
                             if (proof!=null) remoteRig=proof;
-                            IcomReport("CAT и приём в JTDX подтверждены. Проверьте декодирование. Автомат выключен.");
+                            IcomReport("USB и CAT в JTDX работают. Автомат выключен.");
                         }
                         if (p.State=="waiting" || p.State=="blocked")
                         {
@@ -388,6 +399,7 @@ namespace JtdxAutoCq
             ++dialEpoch;
             startupDial=null;
             usbCycleSince=icomClock.ElapsedMilliseconds;
+            if (cat!=null) { cat.Reset(false); catConfirmed=false; }
             p.Begin(usbCycleSince);
             usbRunning=true;
             remoteRig=new RigSnapshot();

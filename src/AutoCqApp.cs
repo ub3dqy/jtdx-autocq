@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.57.0")]
-[assembly: AssemblyFileVersion("0.9.57.0")]
+[assembly: AssemblyVersion("0.9.58.0")]
+[assembly: AssemblyFileVersion("0.9.58.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.57";
+        const string ModuleVersion = "0.9.58";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -464,6 +464,7 @@ namespace JtdxAutoCq
                 bridge = new UdpBridge(SettingsManager.ListenPort, "JTDX");
                 bridge.Error = message => Log("Передача в журнал: " + message);
                 bridge.Received = HandlePacket;
+                bridge.CatReply = CatResponse;
                 ConfigureUpstream();
                 LoadUsbPermission();
                 Log("Нажмите «1. Подготовить», затем запустите JTDX. При работе с LogHX используйте его значок в журнале.");
@@ -797,6 +798,7 @@ namespace JtdxAutoCq
             if(!engine.Cqs.Fresh(row,DateTime.UtcNow))throw new InvalidOperationException("В левом окне нет свежего сообщения от этой станции.");
             if(!CanCallCountry(call))throw new InvalidOperationException("Станция входит в исключения DXCC.");
             if(engine.Armed){engine.SelectCq(call,DateTime.UtcNow);return;}
+            RequireRadio();
             if(!demo && (client==null || clientVersion!="2.2.160-32A-rc10" || (DateTime.UtcNow-lastSeen).TotalSeconds>35))throw new InvalidOperationException("Нет подключения к JTDX.");
             if(engine.Status!=null && !String.IsNullOrEmpty(engine.Status.DxCall) && engine.Status.TxEnabled)throw new InvalidOperationException("Сначала завершите текущую связь или остановите её кнопкой СТОП.");
             engine.Cqs.Attempt(call,DateTime.UtcNow);SendReply(row.Decode.Copy());Log("Ручной вызов " + call + ". Автомат остаётся выключенным.");
@@ -975,7 +977,7 @@ namespace JtdxAutoCq
         }
         void StartRadioSession(AwardCatalog awards, ExpeditionSearch expeditions = null)
         {
-            if (UsbBusy || correctingDial) throw new InvalidOperationException("Дождитесь проверки IC-7300.");
+            RequireRadio();
             AwardSearch search = null;
             if (awards != null)
             {
@@ -1021,7 +1023,9 @@ namespace JtdxAutoCq
                     if (ini.Get("Configuration", "Seq" + phase + "Count", "false") != "true" || ini.Get("Configuration", "Seq" + phase + "CounterValue", "0") != count.ToString())
                         throw new InvalidOperationException("Счётчики JTDX отличаются от выбранных в модуле. Закройте JTDX, повторите «1. Подготовить» и снова запустите JTDX.");
                 }
-                tail.Reset(); direction = settings.Direction();
+                tail.Read(ReadRadioLine);
+                RequireRadio();
+                direction = settings.Direction();
             }
             DateTime started = DateTime.UtcNow;
             if (remote != null && remote.Owned && (remote.Lost(remote.Clock.ElapsedMilliseconds)
@@ -1151,6 +1155,7 @@ namespace JtdxAutoCq
         {
             if (client == null || !client.Equals(bridge.Client))
             {
+                SelectCatProfile();
                 engine.Waiting.Invalidate(); engine.Cqs.Invalidate();
                 replayRequested = nativeStatusSeen = selectionHeld = managedSession = listenAfter73 = repeatFinal73 = false;
                 repeatTerminalMessage = 0;
@@ -1198,7 +1203,6 @@ namespace JtdxAutoCq
         {
             try
             {
-                if (!demo && remote != null) RemoteTick();
                 if (demo) DemoTick();
                 else
                 {
@@ -1209,7 +1213,9 @@ namespace JtdxAutoCq
                     bridge.Poll(); tail.Read(ReadRadioLine);
                     bool running = JtdxPatcher.IsRunning();
                     jtdxPresent = running;
+                    CatTick(icomClock.ElapsedMilliseconds);
                     IcomTick();
+                    if (remote != null) RemoteTick();
                     if (running && settings.Record != null) hadProcess = true;
                     if (!running && hadProcess)
                     {
@@ -1249,11 +1255,11 @@ namespace JtdxAutoCq
         }
         void UpdateUi()
         {
-            start.Enabled = !UsbBusy && !correctingDial && remotePending == null && !startingWithHistory && !engine.Armed && (demo || (client != null && clientVersion == "2.2.160-32A-rc10"));
+            start.Enabled = CanStartRadio && remotePending == null && !startingWithHistory && !engine.Armed && (demo || (client != null && clientVersion == "2.2.160-32A-rc10"));
             start.BackColor = start.Enabled ? Teal : Color.FromArgb(226, 235, 235);
             start.FlatAppearance.BorderColor = start.Enabled ? Teal : Color.FromArgb(199, 213, 215);
             pauseAfterQso.Text = engine.Paused ? "Продолжить" : engine.PauseRequested ? "Завершаю связь…" : "Пауза после QSO";
-            pauseAfterQso.Enabled = engine.Armed && (engine.Paused || !engine.PauseRequested && !engine.Finishing);
+            pauseAfterQso.Enabled = engine.Armed && (engine.Paused ? CanStartRadio : !engine.PauseRequested && !engine.Finishing);
             waitPeriods.Enabled = callAttempts.Enabled = !engine.Armed && (demo || !jtdxPresent);
             runMinutes.Enabled = cqAttempts.Enabled = searchEnabled.Enabled = priorityAfter73.Enabled =
                 switchMinutes.Enabled = queueMinutes.Enabled = !engine.Armed;
@@ -1263,7 +1269,7 @@ namespace JtdxAutoCq
                 : monitor.Checked ? "2. Включить мониторинг" : "2. Включить автомат";
             int targetCount = engine.Options.MonitorDxcc.Length + engine.Options.MonitorCalls.Length + engine.Options.MonitorMasks.Length;
             monitorSetup.Text = targetCount == 0 ? "Цели мониторинга" : "Цели мониторинга  ·  " + targetCount;
-            callSelectedCq.Enabled = !engine.Finishing && !engine.Paused && !engine.PauseRequested;
+            callSelectedCq.Enabled = (engine.Armed || CanStartRadio) && !engine.Finishing && !engine.Paused && !engine.PauseRequested;
             UpdateListHint();
             exclusions.Text = engine.Options.ExcludedDxcc.Length == 0 ? "Исключения DXCC"
                 : "Исключения DXCC  ·  " + engine.Options.ExcludedDxcc.Length;
@@ -1309,6 +1315,11 @@ namespace JtdxAutoCq
                     (int)remaining.TotalHours,remaining.Minutes,remaining.Seconds);sessionInfo.ForeColor=Mint;
             }
             else{sessionInfo.Text="AutoCQ выключен";sessionInfo.ForeColor=counts.ForeColor;}
+            if (cat != null && (!engine.Armed || engine.Paused) && !CanStartRadio)
+            {
+                sessionInfo.Text="Запуск заблокирован"; sessionInfo.ForeColor=Amber;
+                optionsHint.Text=usb!=null && usb.Fault && CatNative ? usbNote : CatNote;
+            }
             if (queueUiDirty) RefreshQueue();
             if(cqUiDirty || DateTime.UtcNow>=nextCqRefresh)RefreshCqs();
             if(DateTime.UtcNow>=nextTimeoutRefresh)RefreshMonitorTimeouts();
@@ -1348,6 +1359,8 @@ namespace JtdxAutoCq
                     x.WriteElementString("UpdatedUtc", DateTime.UtcNow.ToString("O"));
                     x.WriteElementString("Connected", (client != null && (DateTime.UtcNow - lastSeen).TotalSeconds < 35).ToString());
                     x.WriteElementString("JtdxVersion", clientVersion ?? "");
+                    x.WriteElementString("JtdxCat", cat == null ? "unused" : CatNative ? "online" : "waiting");
+                    x.WriteElementString("RadioStartAllowed", (RemoteConnected() && CanStartRadio).ToString());
                     x.WriteElementString("Armed", engine.Armed.ToString());
                     x.WriteElementString("PauseRequested", engine.PauseRequested.ToString());
                     x.WriteElementString("Paused", engine.Paused.ToString());

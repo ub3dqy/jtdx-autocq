@@ -28,6 +28,8 @@ namespace JtdxAutoCq
         public const uint Magic = 0xadbccbda;
         public uint Schema, Type;
         public string Id, Version;
+        internal byte CatState;
+        internal uint CatRequest;
         public RadioStatus Status;
         public DecodedMessage Decode;
 
@@ -39,6 +41,12 @@ namespace JtdxAutoCq
                 QtPacket p = new QtPacket();
                 p.Schema = r.U32(); p.Type = r.U32(); p.Id = r.Text();
                 if (p.Schema < 2 || p.Schema > 3) throw new InvalidDataException("Версия протокола");
+                if (p.Type == 53 && p.Id == "JTDX" && data.Length == 25 &&
+                    data[20] >= 0x80 && data[20] <= 0x82)
+                {
+                    p.CatState = data[20];
+                    p.CatRequest = (uint)(data[21] << 24 | data[22] << 16 | data[23] << 8 | data[24]);
+                }
                 if (p.Type == 0) { r.U32(); p.Version = r.Text(); }
                 if (p.Type == 1)
                 {
@@ -72,6 +80,11 @@ namespace JtdxAutoCq
         {
             using (QtWriter w = new QtWriter(8, id, schema))
             { w.Bool(false); return w.Bytes(); }
+        }
+        public static byte[] CatProbe(uint schema, uint request, bool retry)
+        {
+            using (QtWriter w = new QtWriter(53, "JTDX", schema))
+            { w.Byte((byte)(retry ? 0x41 : 0x40)); w.U32(request); return w.Bytes(); }
         }
         public static byte[] Reply(string id, uint schema, DecodedMessage decode)
         { return WriteReply(id, schema, decode, 0); }
@@ -1984,6 +1997,7 @@ namespace JtdxAutoCq
         public IPEndPoint Client { get; private set; }
         public int Port { get { return ((IPEndPoint)socket.Client.LocalEndPoint).Port; } }
         public Action<QtPacket> Received = delegate { };
+        internal Action<QtPacket> CatReply = delegate { };
         public Action<string> Error = delegate { };
         public UdpBridge(int port, string expectedId)
         {
@@ -2020,6 +2034,13 @@ namespace JtdxAutoCq
                 QtPacket packet;
                 try { packet = QtPacket.Parse(data); } catch (Exception) { continue; }
                 if (packet.Id != expectedId || (Client != null && !Client.Equals(remote))) continue;
+                // A CAT reply cannot select a client, refresh the UDP heartbeat
+                // or reach LogHX. Accept it only from the current JTDX endpoint.
+                if (packet.Type == 53)
+                {
+                    if (Client != null && packet.CatState != 0) CatReply(packet);
+                    continue;
+                }
                 Client = remote; Received(packet);
                 if (Upstream != null)
                 {

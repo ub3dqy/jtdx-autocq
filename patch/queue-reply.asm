@@ -114,6 +114,8 @@ entry prepare_received_report
 entry prepare_received_report_end
 entry restore_terminal_tx
 entry restore_terminal_text
+entry cat_gui
+entry cat_dialog_exec
 
 ; Mutable state begins after the two code pages, in a non-executable section.
 select_until equ 0x142d19000
@@ -135,6 +137,14 @@ scoped_tx_length equ scoped_tx_frequency + 8
 scoped_tx_message equ scoped_tx_length + 4
 scoped_tx_mode equ scoped_tx_message + 1
 scoped_tx_call equ scoped_tx_mode + 1
+
+; The dialog pointer belongs to the GUI thread only, during rigFailure::exec.
+; Nothing in the UDP handler dereferences it or calls a widget.
+cat_watch equ lease_expiry + 0xd00
+cat_stamp equ cat_watch + 8
+cat_retry equ cat_watch + 16
+cat_dialog equ cat_watch + 24
+cat_state equ cat_watch + 32
 
 %macro state_load 2
     db %1
@@ -200,6 +210,48 @@ check_datagram:
     jz .discard
     mov rcx, [rsp+0x28]
     mov edx, [rsp+0x30]
+    cmp edx, 25
+    jne .lease
+    ; A CAT probe (40h) or a bounded Retry request (41h) and opaque request ID.
+    ; Neither can renew the automatic sequencing lease.
+    cmp dword [rcx+12], 0x04000000
+    jne .discard
+    cmp dword [rcx+16], 0x5844544a
+    jne .discard
+    cmp dword [rcx+4], 0x02000000
+    je .probe
+    cmp dword [rcx+4], 0x03000000
+    jne .discard
+.probe:
+    mov al, [rcx+20]
+    and al, 0xfe
+    cmp al, 0x40
+    jne .discard
+    call_tick
+    lea r10, [rax+3000]
+    mov [rel cat_watch], r10
+    mov rdx, [rsp+0x28]
+    mov r10, rax
+    sub r10, [rel cat_stamp]
+    mov r11b, 0x80                ; GUI has not sampled the rig recently
+    cmp r10, 650
+    ja .answer
+    or r11b, [rel cat_state]
+    cmp byte [rdx+20], 0x41
+    jne .answer
+    cmp r11b, 0x82                ; only a live, idle, failed CAT session
+    jne .answer
+    add rax, 750
+    mov [rel cat_retry], rax
+.answer:
+    mov [rdx+20], r11b
+    mov rcx, rsi                  ; MessageClient::impl is the receiving QUdpSocket
+    mov r8d, 25
+    lea r9, [rsp+0x48]
+    mov dword [rsp+0x20], 2247
+    iat_call 0x142c1f358          ; writeDatagram to the checked loopback sender
+    jmp .discard
+.lease:
     call control_packet
     jmp .discard
 .pass_through:
@@ -1351,6 +1403,88 @@ restore_terminal_text:
     cmp dword [rbx+0x4f4], 8
     ja 0x140112c90
     jmp 0x14010eb38
+
+; Scope Retry to the exact QMessageBox owned by MainWindow::rigFailure.
+; The nested Qt event loop continues dispatching the GUI timer.
+cat_dialog_exec:
+    mov [rel cat_dialog], rcx
+    iat_call 0x142c20168          ; original QDialog::exec
+    mov qword [rel cat_dialog], 0
+    mov qword [rel cat_retry], 0
+    jmp 0x1400a0591
+
+; MainWindow::guiUpdate after its prologue. Only run while locally polled.
+cat_gui:
+    mov rbx, rcx
+    cmp qword [rel cat_watch], 0
+    je .original
+    call_tick
+    cmp rax, [rel cat_watch]
+    jbe .sample
+    mov qword [rel cat_watch], 0
+    mov qword [rel cat_retry], 0
+    jmp .original
+.sample:
+    mov rdi, rax
+    xor esi, esi
+    xchg rsi, [rel cat_retry]
+    cmp qword [rel cat_dialog], 0
+    jne .offline
+    cmp byte [rbx+0x6aa], 1       ; m_rigOk (green readFreq indicator)
+    jne .offline
+    lea rcx, [rbx+0x98]
+    call 0x14031bdb0              ; Configuration::is_transceiver_online
+    test al, al
+    jz .offline
+    mov byte [rel cat_state], 1
+    jmp .stamp
+.offline:
+    mov byte [rel cat_state], 2
+    cmp rsi, rdi
+    jb .stamp
+    cmp byte [rbx+0x5f8], 0       ; pending Tune
+    jne .stamp
+    cmp byte [rbx+0x2e44], 0      ; transmitting
+    jne .stamp
+    cmp byte [rbx+0x2e45], 0      ; tuning
+    jne .stamp
+    cmp byte [rbx+0x2e47], 0      ; watchdog
+    jne .stamp
+    mov rax, [rbx+0x90]
+    test rax, rax
+    jz .stamp
+    mov rcx, [rax+0x9d0]         ; same Enable TX control as statusUpdate()
+    test rcx, rcx
+    jz .stamp
+    iat_call button_checked
+    test al, al
+    jnz .stamp
+    lea rcx, [rbx+0x300]
+    cmp qword [rel cat_dialog], 0
+    je .open
+    cmp [rel cat_dialog], rcx
+    jne .stamp
+    mov edx, 0x80000              ; QMessageBox::Retry, independent of language
+    iat_call 0x142c20958
+    test rax, rax
+    jz .stamp
+    mov rcx, rax
+    iat_call button_click
+    jmp .stamp
+.open:
+    ; No dialog: schedule the same slot used by the built-in Retry action.
+    xor ecx, ecx
+    mov rdx, rbx
+    lea r8, [rel rig_open_slot]
+    iat_call 0x142c1d258          ; QTimer::singleShot(0, this, SLOT(rigOpen()))
+.stamp:
+    mov [rel cat_stamp], rdi
+.original:
+    mov rcx, rbx
+    pxor xmm0, xmm0
+    ucomisd xmm0, [rcx+0x488]
+    jmp 0x14010d478
+rig_open_slot db '1rigOpen ()',0
 
 lease_expiry equ $$ + (select_until - 0x142d17000)
 text_section_end:

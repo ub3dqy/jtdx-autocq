@@ -55,6 +55,7 @@ namespace JtdxAutoCq
             rigReading = false;
             rigNext = 0;
             remote = link;
+            if (cat==null) cat=new CatRecovery();
             Text = AppBrand.DisplayName + " " + ModuleVersion + " — JTDX · Разрешено управление из кабинета";
             remoteNote = "Подключаюсь к кабинету…";
             Log("Разрешено управление из кабинета. Местный предел RF POWER " + cap + "%.");
@@ -84,6 +85,12 @@ namespace JtdxAutoCq
             if (remoteStop != null) { remoteStop.Dispose(); remoteStop = null; }
             EndRemoteRun("Удалённый сеанс остановлен на компьютере станции.",false);
             remote = null;
+            if (cat!=null && cat.Sleeping)
+            {
+                // The operator may now turn the radio on locally.
+                cat.Reset(false);
+                if (usb!=null) usb.Suppressed=false;
+            }
             Text = AppBrand.DisplayName + " " + ModuleVersion + " — JTDX";
             remotePending = null;
             remoteNote = "Удалённый доступ выключен.";
@@ -92,7 +99,7 @@ namespace JtdxAutoCq
 
         bool RemoteReady(RemoteLink link)
         {
-            if (!RemoteConnected() || correctingDial || UsbBusy || usb!=null && usb.Fault) return false;
+            if (cat==null || !RemoteConnected() || !CanStartRadio) return false;
             var s = engine.Status;
             return !s.TxEnabled && !s.Transmitting && !s.Watchdog &&
                 link.Owner == Callsign.Clean(s.DeCall) && RemoteBands.Allowed(s.Mode,link.Bands,(int)s.Frequency)
@@ -105,7 +112,7 @@ namespace JtdxAutoCq
             var s = connected ? engine.Status : null;
             string mode = connected ? s.Mode : "";
             return new {
-                version = ModuleVersion, connected, mode, freq = connected ? (int)s.Frequency : remoteRig.Hertz,
+                version = ModuleVersion, connected = connected && CatNative, mode, freq = connected && CatNative ? (int)s.Frequency : remoteRig.Hertz,
                 dx = connected ? s.DxCall : "", tx = connected && s.Transmitting, enabled = connected && s.TxEnabled,
                 armed = engine.Armed, paused = engine.Paused, pausing = engine.PauseRequested, monitor = engine.Monitoring,
                 owned = link.Owned, idle = RemoteIdle(), ready = RemoteReady(link),
@@ -198,6 +205,7 @@ namespace JtdxAutoCq
             string action = cmd.name;
             if (action == "stop")
             {
+                if (cat!=null && !CatNative) cat.Cancel();
                 ++usbEpoch; ++dialEpoch; startupDial=null;
                 if (usb!=null && usb.State=="waiting") usb.Cancel();
                 EndRemoteRun("СТОП из кабинета.",true);
@@ -231,7 +239,7 @@ namespace JtdxAutoCq
                         cmd.freq != (int)engine.Status.Frequency) { CompleteRemote(cmd.id,"check"); return; }
                     value = cmd.rf; break;
                 case "band":
-                    if (!LocalConfigValid(link) || !link.Bands.Contains(cmd.value) || cmd.freq != (int)engine.Status.Frequency)
+                    if (!CatNative || !LocalConfigValid(link) || !link.Bands.Contains(cmd.value) || cmd.freq != (int)engine.Status.Frequency)
                     { CompleteRemote(cmd.id,"denied"); return; }
                     value = RemoteBands.Frequency(engine.Status.Mode,cmd.value);
                     if (value <= 0) { CompleteRemote(cmd.id,"denied"); return; }
@@ -240,10 +248,14 @@ namespace JtdxAutoCq
                     if (cmd.value < 1 || cmd.value > link.Cap) { CompleteRemote(cmd.id,"denied"); return; }
                     value = cmd.value; break;
                 case "off":
+                    cat.Reset(true);
+                    catConfirmed=false;
                     if (usb!=null) usb.Sleep();
                     break;
                 case "on":
                     if (!remoteRig.Sleeping) { CompleteRemote(cmd.id,"check"); return; }
+                    cat.Reset(false);
+                    catConfirmed=false;
                     if (usb!=null) usb.Suppressed=false;
                     break;
                 default: CompleteRemote(cmd.id,"denied"); return;
@@ -258,6 +270,9 @@ namespace JtdxAutoCq
         {
             string controller = link.Controller;
             string name = cmd == null ? "read" : cmd.name;
+            CatRecovery check=cat;
+            int catEpoch=check.Epoch;
+            long readStarted=icomClock.ElapsedMilliseconds;
             if (cmd == null) { rigReading = true; rigNext = link.Clock.ElapsedMilliseconds + 8500; }
             Func<bool> valid = () => !link.Closed && link.Clock.ElapsedMilliseconds < deadline &&
                 (cmd == null || !link.Interlocked && link.Controller == controller && remotePending == cmd.id);
@@ -271,8 +286,22 @@ namespace JtdxAutoCq
                 OnRemoteUi(link,delegate {
                     if (cmd == null) { rigReading = false; if (UsbBusy) return; }
                     else if (remotePending != cmd.id) return;
+                    if (check!=cat || catEpoch!=check.Epoch && (cmd==null || name=="start" || name=="resume"))
+                    {
+                        if (cmd!=null) CompleteRemote(cmd.id,"stale");
+                        rigNext=0;
+                        return;
+                    }
                     remoteRig = snapshot;
                     rigReadAt = link.Clock.ElapsedMilliseconds;
+                    if (check.Sleeping && (name=="off" && snapshot.Result!="off_sent" ||
+                        name=="read" && snapshot.Online && snapshot.Receive))
+                    {
+                        check.Reset(false);
+                        if (usb!=null) usb.Suppressed=false;
+                    }
+                    if (cmd==null || name=="start" || name=="resume" || name=="band")
+                        check.Radio(catEpoch,readStarted,snapshot);
                     if (cmd == null) return;
                     rigNext = rigReadAt + 2000;
                     if (!valid()) { CompleteRemote(cmd.id,"stale"); return; }

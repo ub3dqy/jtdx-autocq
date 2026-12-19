@@ -89,7 +89,7 @@ namespace JtdxAutoCq
             if (!visible) return;
             bool connected = demo || client != null && clientId == "JTDX" && clientVersion == "2.2.160-32A-rc10"
                 && (now - lastSeen).TotalSeconds < 35;
-            bool canStart = connected && !engine.Armed && !startingWithHistory && engine.Status != null
+            bool canStart = CanStartRadio && connected && !engine.Armed && !startingWithHistory && engine.Status != null
                 && !engine.Status.TxEnabled && !engine.Status.Transmitting;
             string sources = demo ? "Демонстрационные данные" : ExpeditionSourceStatus(enabled, now);
             expeditionDialog.Render(expeditionCatalog, engine, canStart, sources, now);

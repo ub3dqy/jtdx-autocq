@@ -617,12 +617,12 @@ static class TestNativeQueue
             TestRepeatLogging(image, dllDirectory);
             TestSentReportLogging(image, dllDirectory);
             TestHistoryUpdates(image, dllDirectory);
-            foreach (int index in new[] { 43, 45 })
+            foreach (int index in new[] { 43, 45, 49, 50 })
             {
                 int historyEntry = Marshal.ReadInt32(image, 0x2d17000 + index * 4);
                 unwind = RtlLookupFunctionEntry(pc + (uint)historyEntry, out imageBase, IntPtr.Zero);
                 Check(unwind != IntPtr.Zero && imageBase == unchecked((ulong)image.ToInt64()),
-                    "Windows recognizes the QSO history hook's unwind table");
+                    "Windows recognizes the history and CAT handlers' unwind tables");
             }
             int textEntry = Marshal.ReadInt32(image, 0x2d17000 + 48 * 4);
             Check(Marshal.ReadByte(image, 0x10eb2b) == 0xe9
@@ -786,6 +786,109 @@ static class TestNativeQueue
             VirtualFree(window, UIntPtr.Zero, 0x8000);
             VirtualFree(image, UIntPtr.Zero, 0x8000);
         }
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr Lookup(IntPtr a, IntPtr b);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr Button(IntPtr dialog, int button);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate long Datagram(IntPtr socket, IntPtr bytes, long size, IntPtr address, ushort port);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Slot(int delay,IntPtr receiver, IntPtr slot);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate long Tick();
+
+    // Execute the RC10 additions against a synthetic window, nested dialog,
+    // and datagram. No radio, UI input, sockets or running JTDX are used.
+    static void TestCat(byte[] code)
+    {
+        const int ext=0x2d17000, state=ext+StubCodeBytes;
+        IntPtr image=VirtualAlloc(IntPtr.Zero,(UIntPtr)(state+4096),0x3000,0x04);
+        if (image==IntPtr.Zero) throw new Exception("Cannot allocate the CAT fixture");
+        var keep=new List<Delegate>();
+        try
+        {
+            WriteCode(image,ext,code);
+            IntPtr window=IntPtr.Add(image,0x4000), ui=IntPtr.Add(image,0x8000);
+            IntPtr dialog=IntPtr.Add(window,0x300), data=IntPtr.Add(image,0x9000);
+            Marshal.WriteIntPtr(window,0x90,ui);
+            Marshal.WriteIntPtr(ui,0x9d0,(IntPtr)0x9d0);
+            Marshal.WriteInt16(window,0x30,2247);
+            Marshal.WriteInt32(data,4,25);
+            Marshal.WriteInt64(data,16,24);
+            // Fixture entry points reproduce the relevant saved registers and home space.
+            byte[] frame={0x53,0x56,0x57,0x48,0x83,0xec,0x60};
+            byte[] end={0x48,0x83,0xc4,0x60,0x5f,0x5e,0x5b,0xc3};
+            Action<int,int,int,byte[]> entry=(start,index,continuation,extra)=>{
+                WriteCode(image,start,frame);
+                if (extra.Length>0) WriteCode(image,start+frame.Length,extra);
+                WriteJump(image,start+frame.Length+extra.Length,ext+BitConverter.ToInt32(code,index*4));
+                WriteCode(image,continuation,end);
+            };
+            entry(0x1000,49,0x10d478,new byte[0]);
+            entry(0x1100,50,0x0a0591,new byte[0]);
+            entry(0x1200,0,0x1eefcb,new byte[]{
+                0x48,0x89,0xce, 0x48,0x89,0x54,0x24,0x40, // socket and QByteArray
+                0x66,0xc7,0x44,0x24,0x3e,0xc7,0x08 });    // loopback port 2247
+            WriteCode(image,0x31bdb0,new byte[]{0x0f,0xb6,0x01,0xc3}); // fixture online flag
+            Action<int,Delegate> import=(offset,fn)=>{
+                keep.Add(fn);
+                Marshal.WriteIntPtr(image,offset,Marshal.GetFunctionPointerForDelegate(fn));
+            };
+            UiAction gui=Function<UiAction>(IntPtr.Add(image,0x1000));
+            UiAction modal=Function<UiAction>(IntPtr.Add(image,0x1100));
+            UiText udp=Function<UiText>(IntPtr.Add(image,0x1200));
+            long now=55000;
+            int clicked=0,opened=0,reply=-1;
+            bool enabled=false;
+            import(state+8,new Tick(()=>now));
+            Lookup ip=(a,b)=>{ Marshal.WriteByte(b,1); return (IntPtr)0x7f000001; };
+            keep.Add(ip);
+            import(0x2c1ed78,new UiValue(x=>1));
+            import(0x2c1ed80,new Lookup((a,b)=>Marshal.GetFunctionPointerForDelegate(ip)));
+            import(0x2c1f358,new Datagram((s,p,n,a,port)=>{
+                reply=s==window && n==25 && port==2247 && Marshal.ReadInt32(p,21)==0x04030201 ? Marshal.ReadByte(p,20) : -2;
+                return n;
+            }));
+            import(0x2c209e8,new UiValue(widget=>enabled ? 1 : 0));
+            import(0x2c20958,new Button((which,key)=>which==dialog && key==0x80000 ? (IntPtr)73 : IntPtr.Zero));
+            import(0x2c1fc70,new UiAction(widget=>clicked+=widget==(IntPtr)73 ? 1 : 100));
+            import(0x2c1d258,new Slot((delay,w,name)=>opened+=w==window && delay==0 &&
+                Marshal.PtrToStringAnsi(name)=="1rigOpen ()" ? 1 : 100));
+            Func<bool,int> probe=retry=>{
+                byte[] p=JtdxAutoCq.QtPacket.CatProbe(3,0x01020304,retry);
+                Marshal.Copy(p,0,IntPtr.Add(data,24),p.Length);
+                reply=-1;
+                udp(window,data);
+                return reply;
+            };
+            import(0x2c20168,new UiValue(w=>{
+                gui(window); probe(true); gui(window); gui(window);
+                return 0x80000;
+            }));
+            uint old;
+            foreach(int page in new[]{0x1000,0x10d000,0x0a0000,0x1ee000,0x31b000,ext,ext+4096})
+                if(!VirtualProtect(IntPtr.Add(image,page),(UIntPtr)4096,0x20,out old)) throw new Exception("CAT fixture protection");
+            Check(probe(false)==0x80,"CAT starts unverified even with a responding UDP client");
+            gui(window);
+            Check(probe(false)==0x82,"A red JTDX indicator is reported independently of the radio frequency");
+            modal(dialog);
+            Check(clicked==1 && opened==0,"Only Retry in the active rig error dialog is invoked, exactly once");
+            modal(IntPtr.Add(dialog,8));
+            Check(clicked==1 && opened==0,"Another dialog cannot receive Retry");
+            foreach(int flag in new[]{0x2e44,0x2e45,0x2e47,0x5f8})
+            {
+                Marshal.WriteByte(window,flag,1); probe(true); gui(window); Marshal.WriteByte(window,flag,0);
+            }
+            enabled=true; probe(true); gui(window); enabled=false;
+            probe(true); now+=800; gui(window);
+            Check(opened==0 && clicked==1,"PTT, Tune, watchdog, TX enabled and expired CAT retries cannot open the rig");
+            probe(true); gui(window); gui(window);
+            Check(opened==1,"Without a dialog a single retry schedules only the built-in rigOpen slot");
+            Marshal.WriteByte(window,0x6aa,1); gui(window);
+            Check(probe(false)==0x82,"Green alone cannot confirm a disconnected JTDX driver");
+            Marshal.WriteByte(window,0x98,1); gui(window);
+            Check(probe(true)==0x81,"Both the JTDX indicator and driver confirm the CAT connection");
+            gui(window); now+=900;
+            Check(probe(false)==0x80 && opened==1,"No retry on healthy CAT and no stale green after a stalled GUI");
+        }
+        finally { GC.KeepAlive(keep); VirtualFree(image,UIntPtr.Zero,0x8000); }
     }
 
     static void TestSequencing(byte[] code)
@@ -1052,6 +1155,7 @@ static class TestNativeQueue
             TestPeMapping(args[2], args[1]);
             TestReplyGate(code);
             TestDirectCall(code);
+            TestCat(code);
             TestSequencing(code);
             return 0;
         }

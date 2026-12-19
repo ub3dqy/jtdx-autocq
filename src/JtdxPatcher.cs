@@ -12,9 +12,10 @@ namespace JtdxAutoCq
     public static class JtdxPatcher
     {
         public const string OriginalHash = "6B6718432EDB55B3E3C8A5B884522BDC5EF5E466BF074E9DAC09CC0B64CE399C";
-        public const string PatchedHash = "6C3B22546CF6FD18532D36651EB23A6F7AEA22372427AA7C4C3B878D503AAAC1";
-        const string StubHash = "56247CFA404CEDD41882EDEBA49329BD5E088B0ADE4E5B8A57FC544BDB04CC5D";
+        public const string PatchedHash = "8229C6FB140D170FC825A460D6E0C84E997B5372169CDD8A6E8EB60E6D4A90FD";
+        const string StubHash = "51E2F204B4E38DE41CC06AD3B8319CA203EF3E1B4DE2A2B4D66B4CFCE224FBD0";
         static readonly string[] Prior = {
+            "6C3B22546CF6FD18532D36651EB23A6F7AEA22372427AA7C4C3B878D503AAAC1",
             "A8938E621889AEDE44CBB4138A12A81A816F33549DCC3E20C084DA57EB774FA7",
             "0ABBA5EA8429CE4158DF0D2822D9A3108DD629A7C17E8332A8D40736ED6A413A",
             "EB846375E60FB972467246B8A3C1061A8B2B32984BBF838EAA47571F9814C5A9",
@@ -62,6 +63,8 @@ namespace JtdxAutoCq
             for(int i=0;i<count;i++){int p=sectionsAt+i*40;sections.Add(new Section{Address=U32(original,p+12),Size=U32(original,p+8),Raw=U32(original,p+20)});}
             Func<int,int> raw=rva=>{Section s=sections.FirstOrDefault(x=>rva>=x.Address && rva<x.Address+x.Size && x.Raw!=0);Check(s!=null,"Не найдена секция JTDX.");return s.Raw+rva-s.Address;};
             var hooks=new[] {
+                new Hook(0x10d46c,"660fefc0660f2e8188040000",49,0x10d440),
+                new Hook(0x0a058b,"ff15d7fbb702",50,0x0a0530),
                 new Hook(0x1eefbe,"488d5424404889f1e855edffff",0,0x1eef00),
                 new Hook(0x1edd33,"488d9c24f0000000",1,0x1edd20),
                 new Hook(0x1eddf0,"83f82f0f875dffffff",2,0x1edd20),
@@ -95,7 +98,7 @@ namespace JtdxAutoCq
             int packet=raw(0x21e86a);
             Check(original[packet]==51 && original[packet-2]==0x83 && original[packet-1]==0xf8,"Неизвестный обработчик сети JTDX.");
             int codeSize=2*sectionAlign;
-            int[] offsets=Enumerable.Range(0,49).Select(i=>U32(stub,i*4)).ToArray();
+            int[] offsets=Enumerable.Range(0,51).Select(i=>U32(stub,i*4)).ToArray();
             Check(offsets[14]==stub.Length && stub.Length<=codeSize,"Неизвестная карта патча.");
             Action<int,byte[]> verify=(rva,bytes)=>{int at=raw(rva);for(int i=0;i<bytes.Length;i++)Check(original[at+i]==bytes[i],"Проверка инструкций JTDX не пройдена.");};
             foreach(Hook h in hooks){verify(h.Address,h.Bytes);Check(offsets[h.Index]>=offsets.Length*4 && offsets[h.Index]<stub.Length,"Неизвестная точка патча.");}

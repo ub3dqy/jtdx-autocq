@@ -106,7 +106,8 @@ namespace JtdxAutoCq
                 allow.BackColor = active ? Color.Firebrick : Teal;
                 allow.Enabled = active || pair != null && safe.Checked && bands.Any(b=>b.Checked);
                 if (active) status.Text = main.remoteNote + Environment.NewLine +
-                    (main.remoteRig.Online ? "CAT · IC-7300     RF POWER " + main.remoteRig.Power + "%" :
+                    (main.remoteRig.Online && !main.CatNative ? main.CatNote :
+                    main.remoteRig.Online ? "CAT · IC-7300 и JTDX     RF POWER " + main.remoteRig.Power + "%" :
                         "Нет подтверждения CAT. Проверьте питание, USB и OmniRig Rig 1.");
             }
 

@@ -11,6 +11,7 @@ namespace JtdxAutoCq
             readonly MainForm main;
             readonly bool preview;
             readonly Label note=new Label();
+            readonly Label catState=new Label();
             readonly Button control=new Button();
             readonly NumericUpDown level=new NumericUpDown {Minimum=-45,Maximum=0,DecimalPlaces=1,Increment=0.1m};
             readonly CheckBox apply=new CheckBox {Text="При подготовке задавать уровень Pwr в JTDX"};
@@ -25,7 +26,7 @@ namespace JtdxAutoCq
                 main=owner; preview=demo;
                 Text="IC-7300 · USB и запуск JTDX — AutoCQ";
                 Font=new Font("Segoe UI",10F); AutoScaleMode=AutoScaleMode.Dpi;
-                ClientSize=new Size(658,563); FormBorderStyle=FormBorderStyle.FixedDialog;
+                ClientSize=new Size(658,645); FormBorderStyle=FormBorderStyle.FixedDialog;
                 StartPosition=FormStartPosition.CenterParent; MaximizeBox=MinimizeBox=false;
                 BackColor=Color.FromArgb(240,245,248); ForeColor=Color.FromArgb(21,38,58);
                 BrandUi.ApplyIcon(this);
@@ -38,19 +39,22 @@ namespace JtdxAutoCq
                 Add(control,26,231,336,38);
                 control.FlatStyle=FlatStyle.Flat; control.ForeColor=Color.White;
                 var help=new Button {Text="Справка"};
-                help.Click+=delegate { OpenGuide("ic7300-usb","восстановление-usb-и-запуск-jtdx"); };
+                help.Click+=delegate { OpenGuide("cat-jtdx","восстановление-cat-в-jtdx"); };
                 Add(help,493,231,139,38);
-                Heading("При следующем запуске через «Подготовить»",291);
+                Heading("Связь JTDX с трансивером",286);
+                catState.Padding=new Padding(10,6,8,4);
+                Add(catState,26,317,606,55);
+                Heading("При следующем запуске через «Подготовить»",386);
                 int? saved=preview ? (int?)-222 : main.SavedLevel();
                 apply.Checked=saved.HasValue;
                 level.Value=(saved ?? -225)/10m;
-                Add(apply,26,330,415,35); Add(level,449,333,108,32);
-                Add(new Label {Text="дБ"},568,335,50,27);
-                Add(new Label {Text="Укажите проверенное положение ползунка для USB Audio CODEC. Это уровень звука, а RF POWER задаётся отдельно. Без галочки действует настройка JTDX."},26,379,606,62);
-                Add(new Label {Text="При сдвиге на +55 Гц после проверки OmniRig AutoCQ вернёт исходную частоту FT8 или FT4, если подтвердит её до запуска и после него."},26,447,602,49);
+                Add(apply,26,420,415,35); Add(level,449,423,108,32);
+                Add(new Label {Text="дБ"},568,425,50,27);
+                Add(new Label {Text="Укажите проверенное положение ползунка для USB Audio CODEC. Это уровень звука, а RF POWER задаётся отдельно. Без галочки действует настройка JTDX."},26,464,606,62);
+                Add(new Label {Text="При сдвиге на +55 Гц после проверки OmniRig AutoCQ вернёт исходную частоту FT8 или FT4, если подтвердит её до запуска и после него."},26,534,602,49);
                 var save=new Button {Text="Сохранить уровень"};
                 var close=new Button {Text="Закрыть",DialogResult=DialogResult.Cancel};
-                Add(save,252,507,223,38); Add(close,493,507,139,38);
+                Add(save,252,593,223,38); Add(close,493,593,139,38);
                 CancelButton=close;
                 save.Click+=delegate {
                     if (preview) return;
@@ -80,6 +84,13 @@ namespace JtdxAutoCq
             }
             void RefreshState()
             {
+                bool ready=!preview && main.cat!=null && main.CanStartRadio;
+                catState.BackColor=ready ? Color.FromArgb(214,242,231) : Color.FromArgb(255,239,205);
+                catState.ForeColor=ready ? Teal : Color.FromArgb(113,64,6);
+                catState.Text=preview ? CatRecovery.RetryMessage(1)+"\r\nДо проверки связи запуск заблокирован." :
+                    main.cat==null ? "Для IC-7300 выберите OmniRig Rig 1 в JTDX." :
+                    main.engine.Armed && !main.engine.Paused && main.CatNative ? "CAT в JTDX работает. Сеанс идёт." :
+                    main.CatNote+(ready ? "" : "\r\nДо проверки связи запуск заблокирован.");
                 bool on=preview || main.usbPermission.Saved;
                 note.Text=preview ? "Восстановление USB включено по сохранённому разрешению. Порт COM5." :
                     !on && !hasRights ? "Для сброса USB запустите AutoCQ, LogHX и JTDX от имени администратора Windows." : main.usbNote;
