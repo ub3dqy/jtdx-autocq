@@ -78,6 +78,11 @@ static class CatRecoveryTests
                     call("FinishRepairStep",new object[]{task,usb,RepairStep.Observe,c,c.Epoch,probe,7L});
                 };
                 expect(false);
+                usb.VerifyUntil=1;
+                fill("Status",2); fill("Radio",null);
+                sample(AudioLink.Unknown);
+                Check(usb.State=="checking" && usb.VerifyUntil>=110000 && task.Next>=4000);
+                fill("Status",4); fill("Radio",rig);
                 sample(AudioLink.Active); expect(false); // old JTDX status
                 set("usbLastStatus",DateTime.UtcNow);
                 sample(AudioLink.Silent); expect(false);
@@ -177,6 +182,28 @@ static class CatRecoveryTests
                 Check(requests==(scenario==0 ? 3 : 0));
                 Check(c.Exhausted(55000)==(scenario==0));
             }
+        });
+        run("CAT: USB recovery may retry after 30 seconds only with fresh hardware RX and an idle JTDX",delegate {
+            var c=new CatRecovery();
+            long last=0;
+            for(int i=1;i<=38;i++)
+            {
+                long t=i*1000;
+                c.Status(t,Idle());
+                c.Radio(c.Epoch,t,Rx());
+                var packet=c.Poll(3,(uint)i,t,true);
+                if (packet[20]==0x41) last=t;
+                c.Reply(Answer(packet,0x82),t+100);
+            }
+            Check(last>0 && c.Attempts==3);
+            long due=last+30000;
+            Check(!c.AnotherSeries(due)); // stale
+            c.Reply(Answer(c.Poll(3,60,due-200,false),0x82),due-150);
+            c.Status(due-100,Idle()); c.Radio(c.Epoch,due-100,Rx());
+            Check(!c.AnotherSeries(due-1) && c.AnotherSeries(due));
+            Check(c.Poll(3,61,due,true)[20]==0x41 && c.Attempts==1);
+            c.Cancel();
+            Check(!c.AnotherSeries(due+40000));
         });
         run("CAT: replies use only the selected peer, never LogHX or the normal heartbeat",delegate {
             using (var b=new UdpBridge(0,"JTDX"))

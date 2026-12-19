@@ -6,6 +6,7 @@ namespace JtdxAutoCq
     {
         StationRepair repair;
         bool repairBlocked;
+        const int CheckWindow=110000;
         bool RepairDial { get { return repair!=null && repair.Restarted && usb!=null && usb.State=="checking"; } }
         bool RepairClosing { get { return repair!=null && repair.Closing; } }
 
@@ -43,8 +44,20 @@ namespace JtdxAutoCq
             }
             repair=new StationRepair(now,pid);
             repairBlocked=false;
-            p.VerifyUntil=now+110000;
+            p.VerifyUntil=now+CheckWindow;
             RepairNote(repair.Stage);
+        }
+
+        void DeferRead(StationRepair task,UsbRecovery p,long now)
+        {
+            task.InFlight=false;
+            task.Next=now+UsbRecovery.RetryMs;
+            task.Decide(now,0,false,false,AudioLink.Unknown,false,false,true);
+            p.VerifyUntil=now+CheckWindow;
+            p.Sample(now,false,false,false,false);
+            if (cat!=null) cat.Invalidate();
+            RequestRecoveryStatus(now);
+            RepairNote(task.Stage);
         }
 
         sealed class RepairProbe
@@ -53,7 +66,7 @@ namespace JtdxAutoCq
             internal RigSnapshot Radio;
             internal AudioLink Sound;
             internal int Status,Pid;
-            internal bool Standard,ErrorClosed,CanBind;
+            internal bool Standard,ErrorClosed,CanBind,BindDeferred;
             internal string Failure;
         }
 
@@ -63,10 +76,24 @@ namespace JtdxAutoCq
         {
             var task=repair;
             if (task==null) return;
-            if (p.State!="checking" || !usbPermission.Saved || !StationIdle || !nativeStatusSeen && !task.Closing && !task.Restarted ||
+            if (p.State!="checking" || !usbPermission.Saved || !StationIdle ||
                 engine.Status!=null && (engine.Status.Watchdog || engine.Status.TxEnabled || engine.Status.Transmitting))
             { EndRepair("Состояние станции изменилось. Проверьте TX на трансивере."); return; }
-            if (now>=p.VerifyUntil || task.InFlight && now-task.WorkerAt>12000 || channel.TimedOut(now))
+            // Never replay a close, launch or settings change. A hung read can
+            // be isolated once. Do not accumulate blocked COM threads.
+            if (channel.TimedOut(now) && !task.Closing && !correctingDial &&
+                (!task.InFlight || task.ActiveStep==RepairStep.Observe))
+            {
+                if (task.RetiredProbe!=null && task.RetiredProbe.Active)
+                {
+                    RepairNote("OmniRig не отвечает. Жду завершения запроса, чтобы повторить проверку.");
+                    return;
+                }
+                task.RetiredProbe=RetireRigChannel();
+                DeferRead(task,p,now);
+                return;
+            }
+            if (now>=p.VerifyUntil || task.InFlight && now-task.WorkerAt>12500 || channel.TimedOut(now))
             { EndRepair("Время ожидания истекло. "+task.Stage+" Проверьте OmniRig и JTDX."); return; }
             if (task.InFlight || now<task.Next || correctingDial || channel.Active || catReading) return;
             RepairStep step=RepairStep.Observe;
@@ -93,6 +120,7 @@ namespace JtdxAutoCq
             string path=jtdxPath, profile=settings.IniPath;
             var result=new RepairProbe();
             task.WorkerAt=now;
+            task.ActiveStep=step;
             task.InFlight=true;
             Func<bool> valid=()=>!lane.Retired && epoch==usbEpoch && icomClock.ElapsedMilliseconds-now<10000 &&
                 icomClock.ElapsedMilliseconds<p.VerifyUntil && task==repair;
@@ -115,7 +143,13 @@ namespace JtdxAutoCq
                         if (step==RepairStep.Bind)
                         {
                             using (lane.Enter(icomClock))
-                                if (valid()) StationClients.ReopenRig(target,valid);
+                            {
+                                // The port can become busy between discovery and the
+                                // settings dialog. Never reapply it a second time.
+                                try { if (valid()) StationClients.ReopenRig(target,valid); }
+                                catch (System.Runtime.InteropServices.COMException) { result.BindDeferred=true; }
+                                catch (TimeoutException) { result.BindDeferred=true; }
+                            }
                         }
                         else
                         {
@@ -167,8 +201,11 @@ namespace JtdxAutoCq
                 finally
                 {
                     IcomReturn(delegate {
-                        if (task!=repair || p!=usb) return;
+                        if (task!=repair || p!=usb || lane.Retired) return;
                         task.InFlight=false;
+                        if (step==RepairStep.Observe && result.Failure==null && epoch==usbEpoch &&
+                            p.State=="checking" && UsbIdle && !valid())
+                        { DeferRead(task,p,icomClock.ElapsedMilliseconds); return; }
                         if (!valid() || !UsbIdle || p.State!="checking")
                         { EndRepair("Проверка прервана. Проверьте состояние TX."); return; }
                         FinishRepairStep(task,p,step,check,catEpoch,result,now);
@@ -202,18 +239,33 @@ namespace JtdxAutoCq
                 return;
             }
             if (step==RepairStep.Bind)
-            { RepairNote("Проверяю ответ IC-7300 после повторного открытия порта OmniRig."); return; }
+            {
+                if (r.BindDeferred) DeferRead(task,p,now);
+                else RepairNote("Проверяю ответ IC-7300 после попытки открыть порт OmniRig.");
+                return;
+            }
             if (r.ErrorClosed) Log("JTDX · Закрыто сообщение об ошибке SoundInput.");
             bool rx=now-sample<5500 && r.Radio!=null && r.Radio.Receive && r.Radio.Online && r.Radio.Hertz>0;
-            if (check!=null && check==cat) check.Radio(catEpoch,sample,r.Radio);
+            if (check!=null && check==cat) check.Radio(catEpoch,sample,rx ? r.Radio : null);
             bool ready=rx && check!=null && check==cat && check.Epoch==catEpoch && RemoteConnected() &&
                 nativeStatusSeen && !StartupBusy && usbLastStatus>usbFreshAfter &&
                 check.Ready(now,(long)engine.Status.Frequency) && r.Radio.Hertz==(long)engine.Status.Frequency;
             if (r.Status==5 && RemoteConnected()) SendHalt();
             bool canBind=r.CanBind && p.CanRebind(now) && RemoteConnected() && nativeStatusSeen;
-            var next=task.Decide(now,r.Status,rx,ready,r.Sound,canBind,r.Standard && RemoteConnected(),UsbIdle);
+            var next=task.Decide(now,r.Status,rx,ready,r.Sound,canBind,r.Standard && RecoveryRx(),UsbIdle);
             if (r.Target==null) task.Stage="Устройство IC-7300 ещё не вернулось в Windows. Проверьте USB.";
             if (next==RepairStep.Stop) { EndRepair(task.Stage); return; }
+            if (!rx || r.Sound==AudioLink.Active && !ready && !CatNative)
+            {
+                // Waiting for the radio or CAT must not consume the time needed
+                // to check audio once the link is back. Do not renew any reset.
+                p.VerifyUntil=now+CheckWindow;
+                if (!rx) task.Next=now+UsbRecovery.RetryMs;
+                RequestRecoveryStatus(now);
+            }
+            if (rx && r.Sound==AudioLink.Active && check!=null && check==cat && check.Epoch==catEpoch &&
+                RemoteConnected() && nativeStatusSeen && check.AnotherSeries(now))
+                Log("IC-7300 снова подтвердил приём. Продолжаю восстановление CAT в JTDX.");
             RepairNote(task.Stage);
             p.Sample(now,rx,next==RepairStep.Verify,UsbIdle,false);
             if (p.State=="failed") { EndRepair("Проверка приёма не завершена вовремя."); return; }

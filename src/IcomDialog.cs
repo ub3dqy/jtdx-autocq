@@ -85,21 +85,22 @@ namespace JtdxAutoCq
             }
             void RefreshState()
             {
-                bool waiting=preview ? previewWait>0 : main.usb!=null && main.usb.Stalled;
-                bool checking=preview ? previewWait<0 : main.repair!=null;
+                bool waiting=preview ? previewWait>0 || previewWait==-2 : main.usb!=null && main.usb.AwaitingLink;
+                bool checking=preview ? previewWait==-1 : main.repair!=null;
                 bool ready=!waiting && !checking && (preview || main.cat!=null && main.CanStartRadio);
                 catState.BackColor=ready ? Color.FromArgb(214,242,231) : Color.FromArgb(255,239,205);
                 catState.ForeColor=ready ? Teal : Color.FromArgb(113,64,6);
                 string summary=preview ? StartupDial.Summary(14074055,14074000) : main.startupSummary;
                 catState.Text=checking ? "Автомат выключен. Для запуска нужны два подтверждения приёма, звука и совпадения частоты в JTDX и на IC-7300." :
                     !preview && main.repairBlocked ? "Запуск заблокирован. Проверьте TX, затем закройте JTDX. Восстановите связь в OmniRig и нажмите «1. Подготовить»." :
-                    waiting ? "Автомат остановлен. До проверки приёма и совпадения частоты в JTDX и OmniRig запуск заблокирован." :
+                    waiting ? "Автомат выключен. Проверяю связь с OmniRig. Для запуска нужны подтверждение приёма, звук и совпадение частоты с JTDX." :
                     ready && summary!=null && (preview || !main.engine.Armed) ? summary :
                     main.cat==null ? "Для IC-7300 выберите OmniRig Rig 1 в JTDX." :
                     main.engine.Armed && !main.engine.Paused && main.CatNative ? "CAT в JTDX работает. Сеанс идёт." :
                     main.CatNote+(ready ? "" : "\r\nДо проверки связи запуск заблокирован.");
                 bool on=preview || main.usbPermission.Saved;
                 note.Text=previewWait>0 ? OmniRigWaitNote(previewWait) :
+                    previewWait==-2 ? UsbRecovery.RetryNote(2,179) :
                     previewWait<0 ? "JTDX запущен. Жду новые показания CAT и звука." :
                     preview ? "Восстановление USB включено по сохранённому разрешению. Порт COM5." :
                     !on && !hasRights ? "Для сброса USB запустите AutoCQ, LogHX и JTDX от имени администратора Windows." : main.usbNote;

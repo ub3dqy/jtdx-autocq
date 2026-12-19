@@ -105,7 +105,8 @@ namespace JtdxAutoCq
             if (check.Due(now))
             {
                 if (++catRequest == 0) ++catRequest;
-                byte[] packet = check.Poll(schema,catRequest,now,idle && !CatNative);
+                byte[] packet = check.Poll(schema,catRequest,now,idle && !CatNative &&
+                    (usb==null || !usb.AwaitingLink));
                 if (packet[20] == 0x41)
                 {
                     Log("IC-7300 на приёме. " + CatRecovery.RetryMessage(check.Attempts));
@@ -117,7 +118,8 @@ namespace JtdxAutoCq
             else if (!catLimitLogged)
             {
                 catLimitLogged=true;
-                Log("Три попытки восстановления CAT в JTDX не дали результата. Запуск заблокирован. Проверьте OmniRig и нажмите «Повторить» в JTDX.");
+                Log(repair!=null ? "JTDX пока не восстановил CAT. После паузы и нового подтверждения приёма повторю попытки." :
+                    "Три попытки восстановления CAT в JTDX не дали результата. Запуск заблокирован. Проверьте OmniRig и нажмите «Повторить» в JTDX.");
             }
             if (!idle && !engine.Paused) return;
             if (CanStartRadio && !catConfirmed)
@@ -128,7 +130,7 @@ namespace JtdxAutoCq
             }
             // Share the remote and USB readers. Supplement them only when their
             // next poll would delay recovery, or for a local-only installation.
-            if (repair!=null || catReading || rigReading || usbReading || usbRunning || usb!=null && usb.Stalled || correctingDial || PossibleTx ||
+            if (repair!=null || catReading || rigReading || usbReading || UsbBusy || correctingDial || PossibleTx ||
                 remotePending != null || now < catReadAfter || !check.NeedsRead(now,(long)engine.Status.Frequency)) return;
             catReadAfter = now+2200;
             catReading = true;

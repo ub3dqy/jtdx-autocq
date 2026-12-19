@@ -18,6 +18,85 @@ static class OmniRigHangTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("OmniRig: late COM return and a busy port during the 195 s pause keep the same recovery alive",delegate {
+            var p=Online();
+            p.Transmit(1210);
+            Check(p.WaitForStalledRig(12034));
+            p.ProbeReturned();
+            foreach(int status in new[]{0,1,2,-1,6,4})
+            {
+                Check(p.Returning(17615,status,false,true,17500)==LinkAction.Wait);
+                Check(p.Busy && p.Fault && p.QuietSeconds(17615)==179 && !p.CanCycle(17615));
+            }
+            for(long t=21615;t<196210;t+=4000)
+                Check(p.Returning(t,3,false,true,t-200)==LinkAction.Wait);
+            Check(p.Returning(196210,3,false,true,190000)==LinkAction.Wait);
+            Check(p.Returning(200210,3,false,false,200100)==LinkAction.Wait);
+            Check(p.Returning(204210,2,false,true,204200)==LinkAction.Wait);
+            Check(p.Returning(208210,3,false,true,208200)==LinkAction.Wait);
+            Check(p.Returning(212210,3,false,true,212200)==LinkAction.Wait);
+            Check(p.Returning(216210,3,false,true,216200)==LinkAction.Cycle);
+            p.Begin(216211);
+            Check(p.Returning(300000,3,false,true,300000)==LinkAction.Wait);
+        });
+        run("OmniRig: radio returns without a reset, cached online status alone never restores operation",delegate {
+            var p=Online();
+            p.Transmit(1000);
+            Check(p.WaitForStalledRig(12000));
+            p.ProbeReturned();
+            Check(p.Returning(16000,4,false,true,15999)==LinkAction.Wait);
+            Check(p.Returning(20000,4,true,false,19999)==LinkAction.Wait);
+            Check(p.Returning(21000,4,true,true,-1)==LinkAction.Wait);
+            Check(p.Returning(22000,4,true,true,22001)==LinkAction.Wait);
+            Check(p.Returning(24000,5,false,true,23999)==LinkAction.Wait && p.QuietSeconds(24000)==195);
+            Check(p.Returning(28000,4,true,true,27999)==LinkAction.Verify && !p.CanCycle(28000) && p.Fault);
+            p.Begin(28000); p.Checking(28000);
+            p.Sample(32000,true,true,true,false);
+            Check(p.Fault);
+            p.Sample(36000,true,true,true,false);
+            Check(p.State=="recovered");
+        });
+        run("OmniRig: an expired reset window permits observation only and STOP invalidates every pending action",delegate {
+            var p=Online();
+            Check(p.WaitForStalledRig(12000) && p.Expired(57000));
+            p.WaitForLink(true);
+            for(long t=60000;t<400000;t+=4000)
+                Check(p.Returning(t,3,false,true,t-100)==LinkAction.Wait && p.Fault);
+            Check(p.Returning(401000,4,true,true,400990)==LinkAction.Verify);
+            p.Cancel();
+            p.WaitForLink(false);
+            Check(!p.AwaitingLink && p.Returning(402000,4,true,true,401999)==LinkAction.Wait);
+            p.Sleep();
+            Check(p.Returning(406000,3,false,true,405999)==LinkAction.Wait && !p.CanCycle(406000));
+        });
+        run("OmniRig: main form retries a transient probe, stays blocked and respects operator STOP",delegate {
+            using (var form=new MainForm(true))
+            {
+                const BindingFlags flags=BindingFlags.Instance | BindingFlags.NonPublic;
+                Func<string,object> get=k=>typeof(MainForm).GetField(k,flags).GetValue(form);
+                Action<string,object> set=(k,v)=>typeof(MainForm).GetField(k,flags).SetValue(form,v);
+                ((System.Windows.Forms.Timer)get("timer")).Stop();
+                var p=Online();
+                var permission=new UsbPermission(TestWorkspace.Create());
+                permission.Save(Convert.ToBase64String(new byte[32]));
+                set("usb",p); set("usbPermission",permission); set("cat",new CatRecovery());
+                set("jtdxPresent",true); set("nativeStatusSeen",true);
+                p.Transmit(1210);
+                Check(p.WaitForStalledRig(12034));
+                p.ProbeReturned();
+                var probe=typeof(MainForm).GetMethod("CheckReturningRig",flags);
+                foreach(int status in new[]{0,2,1,0})
+                {
+                    probe.Invoke(form,new object[]{p,17615L,status,false});
+                    Check(!(bool)get("repairBlocked") && p.Fault && (long)get("nextUsbCheck")==21615);
+                    Check(((string)get("usbNote")).Contains("179") && !(bool)get("usbRunning"));
+                    Check(!(bool)typeof(MainForm).GetProperty("CanStartRadio",flags).GetValue(form,null));
+                }
+                typeof(MainForm).GetMethod("CancelUsbWait",flags).Invoke(form,null);
+                probe.Invoke(form,new object[]{p,210000L,4,true});
+                Check(p.State=="manual" && get("repair")==null && !(bool)get("usbRunning"));
+            }
+        });
         run("OmniRig: blocked COM worker cannot hold USB recovery or publish a stale result",delegate {
             var old=new OmniRigChannel();
             var clock=new Stopwatch();

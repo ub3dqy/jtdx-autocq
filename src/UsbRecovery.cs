@@ -2,12 +2,16 @@ using System;
 
 namespace JtdxAutoCq
 {
+    internal enum LinkAction { Wait, Verify, Cycle }
+
     // All times are monotonic milliseconds. No device I/O in this policy.
     internal sealed class UsbRecovery
     {
         internal string State = "ready";
-        internal bool Busy { get { return State=="waiting" || State=="cycling" || State=="checking"; } }
-        internal bool Fault { get { return Busy || State=="failed" || State=="blocked" || State=="manual"; } }
+        internal const int RetryMs=4000;
+        internal bool AwaitingLink { get { return State=="waiting" || State=="blocked"; } }
+        internal bool Busy { get { return AwaitingLink || State=="cycling" || State=="checking"; } }
+        internal bool Fault { get { return Busy || State=="failed" || State=="manual"; } }
         internal bool Suppressed;
         internal long VerifyAfter, VerifyUntil, NextTry;
         int misses, confirmations;
@@ -53,6 +57,50 @@ namespace JtdxAutoCq
             if (!Stalled) return;
             stalledAt=-1;
             State="blocked";
+        }
+        // A missing COM reply says nothing about either PTT or port ownership.
+        // Keep polling. Only three consecutive, explicit offline replies may
+        // authorize a final check for the single USB cycle.
+        internal void WaitForLink(bool readOnly)
+        {
+            if (Suppressed || State=="manual" || State=="failed" || State=="cycling" || State=="checking") return;
+            if (readOnly) attempted=true;
+            stalledAt=-1;
+            State="blocked";
+            confirmations=misses=0;
+            healthySince=-1;
+        }
+        internal LinkAction Returning(long now,int status,bool hardwareRx,bool jtdxRx,long statusAt)
+        {
+            if (!AwaitingLink || Stalled || Suppressed) return LinkAction.Wait;
+            if (status==5) Transmit(now);
+            if (status==4 && hardwareRx && jtdxRx && statusAt>=0 && statusAt<=now && now-statusAt<35000)
+                return LinkAction.Verify;
+            if (status!=3)
+            {
+                WaitForLink(false);
+                return LinkAction.Wait;
+            }
+            bool fresh=jtdxRx && statusAt>=0 && statusAt<=now && now-statusAt<5000;
+            return Sample(now,false,false,fresh,false) ? LinkAction.Cycle : LinkAction.Wait;
+        }
+        internal static string RetryReason(int status)
+        {
+            switch (status)
+            {
+                case 1: return "OmniRig пока не готов.";
+                case 2: return "OmniRig не открыл COM-порт.";
+                case 3: return "IC-7300 пока не отвечает.";
+                case 4: return "Жду подтверждения приёма от IC-7300 и JTDX.";
+                case 5: return "Возможна передача! Проверьте TX на аппарате.";
+                default: return "Нет достоверного ответа OmniRig.";
+            }
+        }
+        internal static string RetryNote(int status,int seconds)
+        {
+            return RetryReason(status)+" Повторю проверку через 4 с."+
+                (seconds>0 ? "\r\nПауза после TX ещё "+seconds+" с. Для отмены нажмите «СТОП»." :
+                 "\r\nАвтомат выключен. Для отмены нажмите «СТОП».");
         }
         internal void Sleep()
         {

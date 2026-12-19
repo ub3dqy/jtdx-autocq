@@ -10,6 +10,8 @@ namespace JtdxAutoCq
         internal readonly int OriginalPid;
         internal int Pid;
         internal bool Rebound, Closing, Restarted, InFlight;
+        internal RepairStep ActiveStep;
+        internal OmniRigChannel RetiredProbe;
         internal long Next, WorkerAt, CloseAt;
         long seenRx=-1, silentSince=-1;
         internal string Stage="Жду возвращения USB и ответа IC-7300.";
@@ -30,9 +32,7 @@ namespace JtdxAutoCq
             if (!hardwareRx)
             {
                 seenRx=silentSince=-1;
-                Stage=Rebound ? "Порт OmniRig открыт заново. Жду ответа IC-7300." :
-                    status==2 ? "COM-порт занят. Закройте другие программы управления." :
-                    "Жду подтверждения приёма от IC-7300 через OmniRig.";
+                Stage=UsbRecovery.RetryReason(status)+" Повторю проверку через 4 с.";
                 if (status==3 && !Rebound && !Restarted && now-Started>=8000 && mayRebind)
                 {
                     Rebound=true;

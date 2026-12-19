@@ -55,6 +55,17 @@ namespace JtdxAutoCq
         internal bool Exhausted(long now) { return !green && Attempts >= Limit && now >= nextRetry; }
         internal bool Due(long now) { return !Sleeping && now >= nextProbe; }
 
+        // Only a live USB repair may extend the ordinary three-attempt limit.
+        // nextRetry is already ten seconds after the last command.
+        internal bool AnotherSeries(long now)
+        {
+            if (!Exhausted(now) || now<nextRetry+20000 || Sleeping || Cancelled || !idle ||
+                Hertz<=0 || now-rigAt>=3500 || now-statusAt>=35000 || now-nativeAt>=2000 ||
+                offlineSince<0) return false;
+            Attempts=0;
+            return true;
+        }
+
         internal byte[] Poll(uint schema, uint id, long now, bool allowRetry)
         {
             bool retry = allowRetry && !Sleeping && !Cancelled && !green && offlineSince >= 0 &&

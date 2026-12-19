@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.65 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.66 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -83,7 +83,7 @@
 <p>You may see decoded stations while the dial stays frozen and the dot next to it is red. Audio has returned, but JTDX still has no rig control. Leave automation off. Once the IC‑7300 confirms receive mode through OmniRig, AutoCQ invokes Retry in JTDX. This works even if you have never enabled USB recovery.</p>
 <p>Open «Журнал и дипломы → IC-7300 · USB и запуск JTDX». The «Связь JTDX с трансивером» panel shows what AutoCQ is waiting for. AutoCQ checks the CAT connection inside JTDX, gets a fresh receive status and compares the JTDX dial with the IC‑7300. If they differ, it shows both readings in hertz.</p>
 <p>Start and Resume stay locked on both the PC and the web panel until the checks pass. This applies to every mode, including award and expedition monitoring. Once the connection returns, check the dial and incoming signals. Start your chosen mode when ready.</p>
-<p>If all three attempts fail, Start stays locked. Check power, USB and OmniRig Rig 1. On the station PC, click the red dot in JTDX, then Retry. If the error persists, click Show Details.</p>
+<p>If all three attempts fail, Start stays locked. During USB recovery, leave JTDX open. AutoCQ can try another series after a pause and a fresh receive confirmation. Otherwise check power, USB and OmniRig Rig 1. On the station PC, click the red dot in JTDX, then Retry. If the error persists, click Show Details.</p>
 <p>Close JTDX before installing the update. Then click «1. Подготовить» in AutoCQ and launch JTDX as usual.</p>
 <h3 id="ic7300-usb">USB recovery and JTDX startup</h3>
 <p>Open <strong>«Журнал и дипломы → IC-7300 · USB и запуск JTDX»</strong> to see which settings the radio confirmed at startup. The check works without a website account or permission to reset USB.</p>
@@ -107,7 +107,11 @@
 <p><strong>If OmniRig itself freezes</strong></p>
 <p>If OmniRig fails to respond within 12 seconds, AutoCQ stops the session and requests a fresh receive status from JTDX. If you recently transmitted, the IC‑7300 window shows how much time is left before the port can be reset. To cancel a pending reset, click <strong>«СТОП»</strong> in the main window. Your permission stays in effect for future sessions.</p>
 <p><img loading="lazy" src="ic7300-wait.png" alt="In this example, 128 seconds remain after TX"></p>
-<p>If OmniRig responds during the wait, AutoCQ checks the connection again first. If OmniRig still fails to respond, AutoCQ asks Windows to reconnect just the saved IC‑7300 USB port once. This requires a fresh receive status from JTDX. AutoCQ cancels the attempt if that status is missing 45 seconds after the wait ends. If there was no recent transmission, those 45 seconds start when AutoCQ detects the freeze.</p>
+<p>If the stalled request returns but OmniRig still cannot open the port or supply a reliable status, AutoCQ checks again after 4 seconds. Keep LogHX and JTDX open. If the IC‑7300 responds on its own, AutoCQ moves on to checking JTDX without resetting the port.</p>
+<p><img loading="lazy" src="ic7300-retry.png" alt="OmniRig could not open the port. The post-TX pause has 179 seconds left"></p>
+<p>While the port is busy, AutoCQ keeps checking. If OmniRig reports the radio offline three times in a row, AutoCQ checks the port once more before reconnecting it. After TX without a receive confirmation from the radio, AutoCQ waits at least 195 seconds. A reset requires a fresh receive status from JTDX. AutoCQ allows only one automatic USB reset per incident.</p>
+<p>If the OmniRig request itself stays frozen, AutoCQ can request the reset after the pause with a fresh JTDX receive status. If the status is missing for another 45 seconds, AutoCQ cancels the reset and continues checking the connection. When there was no recent TX, those 45 seconds start when AutoCQ detects the freeze.</p>
+<p>If audio is back but JTDX CAT is still offline during USB recovery, AutoCQ can try another set of three CAT retries at least 30 seconds after the last command. Both the radio and JTDX must provide fresh receive reports. Further CAT attempts do not trigger repeated USB resets or JTDX restarts.</p>
 <p><strong>After reconnecting</strong>, leave automation off. Follow the steps in «IC-7300 · USB и запуск JTDX» or the AutoCQ log. Your saved USB recovery permission covers the following steps.</p>
 <ol>
 <li>AutoCQ identifies the returning IC‑7300. If OmniRig responds but the radio does not, AutoCQ may apply the current Rig 1 settings once. The OmniRig window may briefly appear. This requires Rig 2 to be disabled and RTS and DTR to be unused for keying.</li>

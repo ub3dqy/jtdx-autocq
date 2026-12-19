@@ -54,6 +54,7 @@ static class RenderScreenshots
                 { "IcomDemoForm", "ic7300-usb.png" },
                 { "IcomWaitDemoForm", "ic7300-wait.png" },
                 { "IcomRecoveryDemoForm", "ic7300-recovery.png" },
+                { "IcomRetryDemoForm", "ic7300-retry.png" },
                 { "TraceDemoForm", "session-trace-demo.png" },
                 { "ListeningDemoForm", "listening-demo.png" },
                 { "PropagationDemoForm", "propagation-demo.png" },
@@ -92,6 +93,8 @@ static class RenderScreenshots
                     Save(form,Path.Combine(directory,"ic7300-wait.png"));
                 using (var form=(Form)Invoke(main,"IcomRecoveryDemoForm"))
                     Save(form,Path.Combine(directory,"ic7300-recovery.png"));
+                using (var form=(Form)Invoke(main,"IcomRetryDemoForm"))
+                    Save(form,Path.Combine(directory,"ic7300-retry.png"));
             }
             return;
         }

@@ -1,21 +1,25 @@
-# AutoCQ 0.9.65
+# AutoCQ 0.9.66
 
 ## Русский
 
-**Если во время передачи пропал USB, сразу проверьте TX на IC‑7300.** Команда остановки может не дойти до трансивера. Если он продолжает передавать, снимите TX вручную. Для удалённой работы нужен независимый способ остановить передачу.
+Исправлено восстановление связи с IC‑7300 после зависания OmniRig. Раньше первый же неудачный опрос после зависания мог прервать восстановление.
 
-- При включённой защите обрыв связи во время TX вызывает отдельную тревогу. AutoCQ выключает автомат, запрашивает остановку в JTDX и сохраняет блокировку после перезапуска. Для сброса нужен свежий ответ самого трансивера на приёме.
-- Если разрешено восстановление USB, AutoCQ проверит прежний порт и при необходимости повторно применит настройки OmniRig. Если JTDX не откроет вход USB Audio CODEC, AutoCQ попробует один раз штатно перезапустить подготовленный JTDX на приёме. LogHX останется открытым.
-- Ход восстановления виден в окне «IC-7300 · USB и запуск JTDX». AutoCQ дважды проверяет приём, частоту, CAT и звук. Автомат остаётся выключенным. В «Приборах» и журнале появилась отметка OVF при перегрузке приёмника.
+- Если порт занят или ответ OmniRig не получен, AutoCQ повторит проверку через 4 секунды. В окне **«Журнал и дипломы → IC-7300 · USB и запуск JTDX»** видны причина ожидания и время до конца паузы после TX.
+- Если связь вернулась сама, AutoCQ проверит приём, частоту, CAT и звук в JTDX без сброса USB. Если во время восстановления CAT всё ещё недоступен, программа сможет повторить серию попыток после паузы и нового подтверждения приёма.
+- На один сбой остаётся не более одного автоматического сброса USB и одного штатного перезапуска JTDX. Кнопка **«СТОП»** отменяет следующие попытки. Автомат остаётся выключенным.
 
-Перед обновлением остановите автомат и закройте JTDX. Сохранённое разрешение USB продолжит действовать. [Как проверить станцию и восстановить связь](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#восстановление-usb-и-запуск-jtdx)
+**При потере связи во время передачи сразу проверьте TX на самом IC‑7300.** Без связи команда остановки может не дойти до аппарата. При необходимости остановите передачу вручную. После восстановления приёма и устранения причины сбросьте тревогу в «Приборах».
+
+Перед обновлением остановите автомат и закройте JTDX. Разрешение USB сохранится. [Подробнее о восстановлении](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#восстановление-usb-и-запуск-jtdx)
 
 ## English
 
-**If USB drops during transmission, check TX on the IC-7300 immediately.** The stop request may never reach the radio. Stop TX manually if it continues. Arrange an independent way to stop transmission before operating remotely.
+Fixed IC-7300 recovery after OmniRig freezes. Previously a single unsuccessful check after a hang could end recovery.
 
-- With protection enabled, loss of contact during TX raises an alarm. AutoCQ stops automation, requests Halt TX in JTDX and retains the start lock across restarts. Reset requires a fresh receive confirmation from the radio.
-- With USB recovery enabled, AutoCQ checks the saved port and can reapply OmniRig settings. If JTDX fails to reopen the USB Audio CODEC input, AutoCQ can close the prepared JTDX normally and restart it once on receive. LogHX stays open.
-- Follow recovery under «IC-7300 · USB и запуск JTDX». AutoCQ checks receive, frequency, CAT and audio twice. Automation stays off. The meters and log now show receiver overload (OVF).
+- If the port is busy or OmniRig does not return a reliable status, AutoCQ checks again after 4 seconds. Open **«Журнал и дипломы → IC-7300 · USB и запуск JTDX»** to see why it is waiting and how much of the post-TX pause remains.
+- If the radio responds on its own, AutoCQ verifies receive, frequency, JTDX CAT and audio without a USB reset. During recovery, additional CAT retries are possible after a pause and fresh receive confirmation.
+- Each incident permits at most one automatic USB reset and one normal JTDX restart. Click **«СТОП»** to cancel further attempts. Automation stays off.
 
-Stop automation and close JTDX before updating. Saved USB recovery permission remains in effect. [Recovery and station checks](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
+**If the link drops during TX, check the IC‑7300 immediately.** The stop request may never reach the radio. Stop transmission manually if necessary. After restoring receive and fixing the cause, reset the alarm in the meter window.
+
+Stop automation and close JTDX before updating. Saved USB permission remains in effect. [Recovery guide](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)

@@ -81,6 +81,47 @@ static class StationRepairTests
             ini.Put("Configuration","SoundInName","default");
             Check(!StationClients.StandardProfile(ini));
         });
+        run("A second hung OmniRig read during JTDX verification loses its proof, never the active recovery",delegate {
+            using (var form=new MainForm(true))
+            {
+                const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+                Func<string,FieldInfo> field=x=>typeof(MainForm).GetField(x,flags);
+                ((Timer)field("timer").GetValue(form)).Stop();
+                var p=new UsbRecovery();
+                p.Begin(0); p.Checking(1000);
+                p.Sample(5000,true,true,true,false);
+                var t=new StationRepair(1000,7) { Rebound=true,InFlight=true,WorkerAt=6000,ActiveStep=RepairStep.Observe };
+                var permission=new UsbPermission(TestWorkspace.Create());
+                permission.Save(Convert.ToBase64String(new byte[32]));
+                field("usbPermission").SetValue(form,permission);
+                field("usb").SetValue(form,p);
+                field("repair").SetValue(form,t);
+                field("jtdxPresent").SetValue(form,true);
+                field("nativeStatusSeen").SetValue(form,true);
+                var engine=(AutoCqEngine)field("engine").GetValue(form);
+                engine.OnStatus(new RadioStatus { Frequency=3573000, Mode="FT8" },DateTime.UtcNow);
+                var first=(OmniRigChannel)field("channel").GetValue(form);
+                var tick=typeof(MainForm).GetMethod("CheckRepair",flags);
+                using(first.Enter(new System.Diagnostics.Stopwatch()))
+                {
+                    tick.Invoke(form,new object[]{p,18500L});
+                    Check(t.RetiredProbe==first && first.Retired && !t.InFlight && t.Rebound && !t.Restarted);
+                    Check(p.State=="checking" && t.Next==22500 && !(bool)field("repairBlocked").GetValue(form));
+                    var second=(OmniRigChannel)field("channel").GetValue(form);
+                    using(second.Enter(new System.Diagnostics.Stopwatch()))
+                    {
+                        t.InFlight=true;
+                        tick.Invoke(form,new object[]{p,38000L});
+                        Check(!second.Retired && t.InFlight && field("channel").GetValue(form)==second);
+                    }
+                }
+                Check(!p.CanCycle(50000));
+                p.Sample(50000,true,true,true,false);
+                Check(p.Fault);
+                p.Sample(54000,true,true,true,false);
+                Check(!p.Fault && !engine.Armed);
+            }
+        });
         run("Stop cancels active repair and a late worker cannot restart the application",delegate {
             using(var form=new MainForm(true))
             {

@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.65.0")]
-[assembly: AssemblyFileVersion("0.9.65.0")]
+[assembly: AssemblyVersion("0.9.66.0")]
+[assembly: AssemblyFileVersion("0.9.66.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.65";
+        const string ModuleVersion = "0.9.66";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -1327,7 +1327,7 @@ namespace JtdxAutoCq
             {
                 sessionInfo.Text="Запуск заблокирован"; sessionInfo.ForeColor=Amber;
                 optionsHint.Text=usb!=null && usb.Fault && (CatNative || usb.Busy || repairBlocked) ? usbNote : CatNote;
-                if (usb!=null && (usb.Busy || usb.State=="blocked" || repairBlocked)) status.Text=usbNote;
+                if (usb!=null && (usb.Busy || repairBlocked)) status.Text=usbNote;
             }
             ShowMeterInterlock();
             if (queueUiDirty) RefreshQueue();
