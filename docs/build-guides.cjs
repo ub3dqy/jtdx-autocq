@@ -32,6 +32,10 @@ function render(source) {
     if (heading) {
       const n = heading[1].length;
       const anchors = {
+        'Удалённое управление': 'remote',
+        'Remote control': 'remote',
+        'Восстановление USB и запуск JTDX': 'ic7300-usb',
+        'USB recovery and JTDX startup': 'ic7300-usb',
         'Поиск для дипломов HAMLOG': 'hamlog-awards',
         'Search for HAMLOG award contacts': 'hamlog-awards',
         'Экспедиции и редкие станции': 'expeditions',

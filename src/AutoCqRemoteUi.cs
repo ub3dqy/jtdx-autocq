@@ -92,7 +92,7 @@ namespace JtdxAutoCq
 
         bool RemoteReady(RemoteLink link)
         {
-            if (!RemoteConnected()) return false;
+            if (!RemoteConnected() || correctingDial || UsbBusy || usb!=null && usb.Fault) return false;
             var s = engine.Status;
             return !s.TxEnabled && !s.Transmitting && !s.Watchdog &&
                 link.Owner == Callsign.Clean(s.DeCall) && RemoteBands.Allowed(s.Mode,link.Bands,(int)s.Frequency)
@@ -109,7 +109,8 @@ namespace JtdxAutoCq
                 dx = connected ? s.DxCall : "", tx = connected && s.Transmitting, enabled = connected && s.TxEnabled,
                 armed = engine.Armed, paused = engine.Paused, pausing = engine.PauseRequested, monitor = engine.Monitoring,
                 owned = link.Owned, idle = RemoteIdle(), ready = RemoteReady(link),
-                busy = remotePending != null || startingWithHistory, qso = engine.LoggedCount,
+                usb = usb==null ? "disabled" : usb.State, usbCan = CanReconnect,
+                busy = remotePending != null || startingWithHistory || UsbBusy || correctingDial, qso = engine.LoggedCount,
                 queue = engine.Waiting.Rows.Count, seconds = (int)engine.RemainingTime(DateTime.UtcNow).TotalSeconds,
                 rf = remoteRig.Power, cap = link.Cap, rig = remoteRig.Online,
                 canOn = remoteRig.Sleeping && !engine.Armed && !startingWithHistory &&
@@ -132,7 +133,7 @@ namespace JtdxAutoCq
                 EndRemoteRun("Время ожидания запуска из кабинета истекло.",false);
             link.Interlocked = engine.Armed && !engine.Paused || !link.Live(now) ||
                 RemoteConnected() && (engine.Status.TxEnabled || engine.Status.Transmitting);
-            if (!rigReading && now >= rigNext && remotePending == null && (RemoteIdle() || engine.Paused || !RemoteConnected() && !engine.Armed))
+            if (!UsbBusy && !correctingDial && !rigReading && now >= rigNext && remotePending == null && (RemoteIdle() || engine.Paused || !RemoteConnected() && !engine.Armed))
                 ReadRig(link,null,0,now+5500);
             if (link.Polling || now < link.Next) return;
             link.Polling = true;
@@ -197,11 +198,20 @@ namespace JtdxAutoCq
             string action = cmd.name;
             if (action == "stop")
             {
+                ++usbEpoch; ++dialEpoch; startupDial=null;
+                if (usb!=null && usb.State=="waiting") usb.Cancel();
                 EndRemoteRun("СТОП из кабинета.",true);
                 CompleteRemote(cmd.id,"ok");
                 return;
             }
-            if (remotePending != null || startingWithHistory) { CompleteRemote(cmd.id,"busy"); return; }
+            if (remotePending != null || startingWithHistory || UsbBusy || correctingDial) { CompleteRemote(cmd.id,"busy"); return; }
+            if (action=="usb")
+            {
+                bool accepted=cmd.value==0 && link.Live(link.Clock.ElapsedMilliseconds) &&
+                    link.Clock.ElapsedMilliseconds<deadline && CanReconnect && CycleUsb(link);
+                CompleteRemote(cmd.id,accepted ? "ok" : "denied");
+                return;
+            }
             if (action == "pause")
             {
                 if (!link.Owned || !engine.Armed || engine.Paused || engine.PauseRequested || engine.Finishing)
@@ -229,9 +239,12 @@ namespace JtdxAutoCq
                 case "power":
                     if (cmd.value < 1 || cmd.value > link.Cap) { CompleteRemote(cmd.id,"denied"); return; }
                     value = cmd.value; break;
-                case "off": break;
+                case "off":
+                    if (usb!=null) usb.Sleep();
+                    break;
                 case "on":
                     if (!remoteRig.Sleeping) { CompleteRemote(cmd.id,"check"); return; }
+                    if (usb!=null) usb.Suppressed=false;
                     break;
                 default: CompleteRemote(cmd.id,"denied"); return;
             }
@@ -256,7 +269,7 @@ namespace JtdxAutoCq
                 }
                 catch (Exception) { snapshot = new RigSnapshot(); }
                 OnRemoteUi(link,delegate {
-                    if (cmd == null) rigReading = false;
+                    if (cmd == null) { rigReading = false; if (UsbBusy) return; }
                     else if (remotePending != cmd.id) return;
                     remoteRig = snapshot;
                     rigReadAt = link.Clock.ElapsedMilliseconds;

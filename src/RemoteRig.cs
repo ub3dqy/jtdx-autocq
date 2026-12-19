@@ -122,6 +122,13 @@ namespace JtdxAutoCq
                 s.Power = ReadPower(ask);
                 s.Result = s.Power == value ? "ok" : "check";
             }
+            if (action == "restore55")
+            {
+                if (!s.Data || s.Hertz != value + 55 || !RemoteBands.Allowed("FT8",RemoteBands.Meters,value)
+                    && !RemoteBands.Allowed("FT4",RemoteBands.Meters,value) || ReadFrequency(ask)!=expected ||
+                    ask("1C00",3)!="1C0000" || !valid()) { s.Result="stale"; return s; }
+                action="band";
+            }
             if (action == "band")
             {
                 if (ask("05"+FrequencyBcd(value),1) != "FB") return new RigSnapshot();
@@ -184,6 +191,29 @@ namespace JtdxAutoCq
                 }
             }
             finally { foreach (Process item in processes) item.Dispose(); }
+        }
+
+        // A cached OmniRig status check never opens the serial port or writes CAT.
+        internal static int Probe()
+        {
+            VerifyAccess();
+            object app = Activator.CreateInstance(Type.GetTypeFromProgID("OmniRig.OmniRigX",true));
+            object device=null;
+            try
+            {
+                device=((dynamic)app).Rig1;
+                dynamic r=device;
+                string model=(string)r.RigType;
+                if (model!="IC-7300-DATA-FIL1" && model!="IC-7300-DATA" && model!="IC-7300") return 0;
+                int status=(int)r.Status;
+                if (status!=4) return status;
+                return (int)r.Tx==0x200000 ? 4 : 5;
+            }
+            finally
+            {
+                if (device!=null) Marshal.ReleaseComObject(device);
+                Marshal.ReleaseComObject(app);
+            }
         }
 
         dynamic rig;

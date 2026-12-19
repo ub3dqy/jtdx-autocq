@@ -36,6 +36,117 @@ static class RemoteTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("IC-7300: exact hub, COM bridge and codec only, no unrelated USB devices",delegate {
+            const string hub=@"USB\VID_0451&PID_2046\test", port=@"USB\VID_10C4&PID_EA60\test", audio=@"USB\VID_08BB&PID_2901\test";
+            Check(IcomUsb.Matches(hub,port,new[]{audio,port},10));
+            Check(!IcomUsb.Matches(hub,port,new[]{audio,port,"mouse"},10));
+            Check(!IcomUsb.Matches(hub,port,new[]{audio,port+"2"},10));
+            Check(!IcomUsb.Matches(hub,port,new[]{port,"other"},10));
+            Check(!IcomUsb.Matches(hub,port,new[]{port,audio},0));
+            Check(!IcomUsb.Matches("root",port,new[]{port,audio},10));
+        });
+        run("USB: issue only a single port cycle, recheck local permission, identity and cancellation",delegate {
+            int calls=0;
+            Action<uint,uint> sink=(op,port)=>{ Check(op==0x220444 && port==7); ++calls; };
+            foreach(int reason in new[]{1,2,3,4,5})
+            {
+                bool refused=false;
+                try { IcomUsb.IssueCycle(reason!=1,()=>reason!=2,()=>reason!=3,reason==4 ? 0u : reason==5 ? 256u : 7u,sink); }
+                catch (InvalidOperationException) { refused=true; }
+                Check(refused && calls==0);
+            }
+            IcomUsb.IssueCycle(true,()=>true,()=>true,7,sink);
+            Check(calls==1);
+        });
+        run("USB: one attempt after sustained loss, no loops or false success on stale CAT",delegate {
+            var u=new UsbRecovery();
+            for(int i=0;i<5;i++) Check(!u.Sample(i*4000,false,false,true,false));
+            Check(!u.Sample(20000,true,true,true,false));
+            Check(!u.Sample(24000,false,false,true,false));
+            Check(!u.Sample(28000,false,false,true,false));
+            Check(!u.Sample(32000,true,true,true,false));
+            Check(!u.Sample(36000,false,false,true,false));
+            Check(!u.Sample(40000,false,false,true,false));
+            Check(u.Sample(44000,false,false,true,false));
+            u.Begin(44000);
+            Check(!u.CanCycle(44001) && u.Busy);
+            u.Checking(45000);
+            Check(!u.Sample(45200,true,true,true,false) && u.Busy);
+            Check(!u.Sample(49000,true,false,true,false) && u.Busy);
+            u.Sample(53000,true,true,true,false);
+            Check(u.State=="checking");
+            u.Sample(57000,true,true,true,false);
+            Check(u.State=="recovered" && !u.CanCycle(59000));
+            for(int i=0;i<16;i++) Check(!u.Sample(60000+4000*i,false,false,true,false));
+            Check(u.CanCycle(125000));
+            u.Begin(125001); u.Checking(126000);
+            u.Sample(172000,false,false,true,false);
+            Check(u.State=="failed" && !u.Sample(230000,false,false,true,false));
+        });
+        run("USB: TX guard, explicit power off, STOP and busy station inhibit a reset",delegate {
+            var u=new UsbRecovery();
+            u.Sample(0,true,true,true,false);
+            u.Transmit(1000);
+            for (int i=1;i<=48;i++) Check(!u.Sample(i*4000,false,false,true,false));
+            Check(!u.CanCycle(195999));
+            Check(!u.Sample(196000,false,false,false,false));
+            Check(u.Sample(200000,false,false,true,false));
+            u.Cancel();
+            Check(!u.Sample(204000,false,false,true,false));
+            Check(!u.Sample(208000,false,false,false,true));
+            Check(!u.CanCycle(208001));
+            u.Sleep();
+            for (int i=0;i<5;i++) Check(!u.Sample(500000+i*4000,false,false,true,false));
+            Check(!u.CanCycle(550000));
+        });
+        run("JTDX: correct only the startup +55 probe on FT8/FT4, preserve manual QSY and TX",delegate {
+            foreach(int dial in new[]{7074000,14074000,7047500})
+            {
+                string mode=dial==7047500?"FT4":"FT8";
+                var f=new StartupDial(dial);
+                f.Observe(0,dial+55,mode,true);
+                f.Observe(100,dial,mode,true);
+                f.Observe(300,dial+55,mode,true);
+                Check(!f.Due(3999) && f.Due(4000) && !f.Due(13000));
+                var rig=new Fake{Frequency=Icom7300.FrequencyBcd(dial+55)};
+                Check(rig.Run("restore55",dial,4,dial+55).Result=="ok" && rig.Writes.Count==1);
+                rig=new Fake{Frequency=Icom7300.FrequencyBcd(dial+5)};
+                Check(rig.Run("restore55",dial,4,dial+5).Result!="ok" && rig.Writes.Count==0);
+                rig=new Fake{Frequency=Icom7300.FrequencyBcd(dial+55), Tx="1C0001"};
+                Check(rig.Run("restore55",dial,4,dial+55).Result!="ok" && rig.Writes.Count==0);
+            }
+            foreach(int hz in new[]{14074005,14074050,14074555,14073800,7074000})
+            {
+                var f=new StartupDial(14074000);
+                f.Observe(0,14074055,"FT8",true);
+                f.Observe(600,hz,"FT8",true);
+                f.Observe(650,14074055,"FT8",true);
+                Check(!f.Due(5000));
+            }
+            var late=new StartupDial(7074000);
+            late.Observe(0,7074000,"FT8",true);
+            late.Observe(3700,7074055,"FT8",true);
+            Check(!late.Due(5000));
+        });
+        run("JTDX: explicit minus 22.2 dB maps to 228, never change another output or per-band memory",delegate {
+            string path=Path.GetTempFileName();
+            try
+            {
+                var ini=new IniFile(path);
+                ini.Put("Configuration","Rig","OmniRig Rig 1");
+                ini.Put("Common","OutAttenuation","0");
+                Check(!JtdxOutput.Apply(ini,-222));
+                ini.Put("Configuration","SoundOutName","Speakers (USB Audio CODEC )");
+                Check(JtdxOutput.Apply(ini,-222));
+                ini.Save(path);
+                var copy=new IniFile(path);
+                Check(copy.Get("Common","OutAttenuation","")=="228");
+                Check(!JtdxOutput.Apply(copy,1) && !JtdxOutput.Apply(copy,-451));
+                copy.Put("Configuration","pwrBandTxMemory","true");
+                Check(!JtdxOutput.Apply(copy,-231) && copy.Get("Common","OutAttenuation","")=="228");
+            }
+            finally { File.Delete(path); }
+        });
         run("Remote: CI-V echo, BCD frequency, USB wake at 115200 baud and power readback",delegate {
             Check(Icom7300.FrequencyBcd(3573000)=="0030570300");
             string frame=Icom7300.Frame("140A");

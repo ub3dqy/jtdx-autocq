@@ -42,6 +42,7 @@ namespace JtdxAutoCq
             menu.Items.Add("Где меня слышат", null, delegate { Guard(ShowPropagation); });
             menu.Items.Add("Декодирование JTDX", null, delegate { Guard(ShowDecodeDiagnostics); });
             menu.Items.Add("Удалённое управление", null, delegate { Guard(ShowRemote); });
+            menu.Items.Add("IC-7300 · USB и запуск JTDX", null, delegate { Guard(ShowIcom); });
             menu.Items.Add("Разбор сеанса", null, delegate { Guard(ShowSessionTrace); });
             menu.Items.Add("Итоги сеанса", null, delegate { Guard(ShowSessionSummary); });
             menu.Opening += delegate {
@@ -123,7 +124,7 @@ namespace JtdxAutoCq
 
         void StartAutomation()
         {
-            if (startingWithHistory || engine.Armed) return;
+            if (startingWithHistory || engine.Armed || UsbBusy || correctingDial) return;
             string file = PrimaryLogbook();
             int request = ++historyStartRequest;
             startingWithHistory = true;
@@ -167,6 +168,8 @@ namespace JtdxAutoCq
 
         void HaltAutomation()
         {
+            ++usbEpoch; ++dialEpoch; startupDial=null;
+            if (usb!=null && usb.State=="waiting") usb.Cancel();
             DisableRemote();
             ++historyStartRequest;
             startingWithHistory = false;

@@ -67,6 +67,7 @@ namespace JtdxAutoCq
                 sessionTrace.Add(new TraceFrame { Kind = TraceEvent.Native, AtUtc = now, Text = line });
             decodeDiagnostics.Line(line, now);
             engine.OnLine(line, now);
+            if (!demo) IcomError(line);
         }
 
         void ShowSessionTrace()

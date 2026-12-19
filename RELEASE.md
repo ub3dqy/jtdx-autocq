@@ -1,17 +1,17 @@
-# AutoCQ 0.9.55
+# AutoCQ 0.9.56
 
 ## Русский
 
-В [личном кабинете](https://ub3dqy.com/ru/account/remote/) появился пульт для AutoCQ и IC‑7300. На нём видны частота, корреспондент, передача, очередь и оставшееся время. Можно начать сеанс, сделать паузу после QSO, продолжить работу или остановить передачу.
+Откройте «Журнал и дипломы → IC-7300 · USB и запуск JTDX». На компьютере у станции можно разрешить одну попытку переподключения USB при потере ответа CAT. В [личном кабинете](https://ub3dqy.com/ru/account/remote/) появилась кнопка «Переподключить USB». После сбоя автомат остаётся выключенным.
 
-На приёме при остановленном автомате можно сменить диапазон, отрегулировать RF POWER и отправить команду питания. Для первой настройки откройте «Журнал и дипломы → Удалённое управление» в AutoCQ. Доступ по умолчанию выключен. Выберите разрешённые диапазоны и предел мощности на компьютере у станции.
+Отдельно можно сохранить проверенное положение ползунка Pwr в дБ для следующего запуска через «Подготовить». При старте JTDX программа проверяет, не остался ли сдвиг +55 Гц после проверки OmniRig. Другие отклонения она не исправляет.
 
-Режим рассчитан на работу без усилителя через OmniRig Rig 1. Проверьте подключение и остановку при обрыве связи рядом с трансивером. Для аварийного отключения нужен независимый способ снять TX. Проверка команд CI‑V выполнена на стенде.
+Для сброса USB нужны права администратора и предварительное разрешение на станции. Используйте без усилителя. При зависшем TX нужен независимый способ остановки. Команды сброса проверены на имитаторе. Реальный порт при тестировании не отключался. [Инструкция](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#восстановление-usb-и-запуск-jtdx)
 
 ## English
 
-The [account panel](https://ub3dqy.com/en/account/remote/) shows frequency, DX call, TX state, queue and time remaining. You can start AutoCQ, pause after a QSO, resume or halt TX.
+Open «Журнал и дипломы → IC-7300 · USB и запуск JTDX» to allow one USB recovery attempt if CAT stops responding. The [station panel](https://ub3dqy.com/en/account/remote/) now has a Reconnect USB button. Automation stays stopped.
 
-With automation stopped and the IC‑7300 receiving, change bands, set RF POWER or send a power command. Open «Журнал и дипломы → Удалённое управление» in AutoCQ to link the station. Access is off by default. Choose allowed bands and a power limit on the station PC.
+Save a tested Pwr slider level in dB for the next prepared JTDX start. AutoCQ checks for the exact +55 Hz tuning probe left by OmniRig at startup. Other offsets are left alone.
 
-Designed for OmniRig Rig 1 without an amplifier. Test the connection and loss-of-link behavior beside the radio first. Keep an independent emergency cut-off. CI‑V commands were bench tested with a simulated radio.
+USB recovery requires Windows administrator privileges and local opt-in. Use without an amplifier and keep an independent way to stop TX. The reset was tested on a simulator. No physical USB port was disconnected. [Guide](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)

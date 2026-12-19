@@ -51,6 +51,7 @@ static class RenderScreenshots
             Save(main, Path.Combine(directory, "pause-qso-demo.png"));
             var demos = new Dictionary<string, string> {
                 { "RemoteDemoForm", "remote-demo.png" },
+                { "IcomDemoForm", "ic7300-usb.png" },
                 { "TraceDemoForm", "session-trace-demo.png" },
                 { "ListeningDemoForm", "listening-demo.png" },
                 { "PropagationDemoForm", "propagation-demo.png" },
@@ -66,6 +67,13 @@ static class RenderScreenshots
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        if (args.Length > 1 && args[1]=="ic7300")
+        {
+            using (var main=new MainForm(true))
+            using (var form=(Form)Invoke(main,"IcomDemoForm"))
+                Save(form,Path.Combine(directory,"ic7300-usb.png"));
+            return;
+        }
         if (args.Length > 1 && args[1] == "operator-tools")
         {
             SaveOperatorTools(directory);
