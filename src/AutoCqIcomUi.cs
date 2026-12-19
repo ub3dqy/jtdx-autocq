@@ -337,7 +337,7 @@ namespace JtdxAutoCq
         {
             if (line.IndexOf("Rig control error:",StringComparison.OrdinalIgnoreCase)<0) return;
             bool atTx=line.IndexOf("at TX",StringComparison.OrdinalIgnoreCase)>=0;
-            if (atTx && cat!=null) LatchLinkLoss(icomClock.ElapsedMilliseconds,true);
+            if (atTx && cat!=null) LatchLinkLoss(icomClock.ElapsedMilliseconds,true,CatLoss);
             CatFault();
             if (usb==null) return;
             if (atTx)
@@ -631,7 +631,8 @@ namespace JtdxAutoCq
                 RigSnapshot proof=null;
                 try
                 {
-                    changed=StationRepair.Changed(target.Arrival,RadioAudio.Arrival(target.CodecId));
+                    changed=StationRepair.Changed(target.Arrival,RadioAudio.Arrival(target.CodecId)) ||
+                        StationRepair.Changed(target.BridgeArrival,RadioAudio.Arrival(target.BridgeId));
                     using(lane.Enter(icomClock))
                     {
                         status=RemoteOmniRig.Probe();
@@ -650,7 +651,7 @@ namespace JtdxAutoCq
                     // still refers to the previous capture session.
                     if (changed && !p.Fault && RemoteConnected() && nativeStatusSeen)
                     {
-                        LostDuringTx(at);
+                        LatchLinkLoss(at,false,UsbLoss);
                         if (engine.Armed || startingWithHistory || PossibleTx || remote!=null && remote.Owned)
                             StopForRadioFault("Обрыв USB IC-7300. Автомат остановлен. Проверьте TX.");
                         p.WaitForLink(false);

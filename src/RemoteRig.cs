@@ -329,10 +329,11 @@ namespace JtdxAutoCq
             });
         }
 
-        internal MeterFrame ReadMeters(Func<bool> permitted,bool details,int emergencyHz)
+        internal MeterFrame ReadMeters(Func<bool> permitted,bool details,int emergencyHz,
+            Action<bool,int> contact,Action<MeterFrame> protection)
         {
             return WithRig<MeterFrame>(permitted,null,delegate {
-                var f=IcomMeters.Read(MeterQuery,details && emergencyHz==0);
+                var f=IcomMeters.Read(MeterQuery,details && emergencyHz==0,contact,protection);
                 if (f!=null && f.Tx && emergencyHz>0 && f.Hertz==emergencyHz && permitted())
                     EmergencyReceive(emergencyHz);
                 return f; // Pre-command TX. Only a later poll can confirm RX.

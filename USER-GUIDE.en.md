@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.67 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.68 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -103,7 +103,13 @@ After fixing the problem, open the meters and click **«Сбросить защ�
 
 ![Reset remains unavailable until the IC-7300 confirms receive](docs/ic7300-meters-usb.png)
 
-The meters go blank after three seconds without fresh readings. A missing reply does not count as zero output. Even if JTDX reports RX, wait for the IC-7300 to confirm receive.
+**When readings are late**, AutoCQ checks RX/TX state, frequency and mode first. During TX it also reads Po and, when there is output, SWR. Voltage, current and other details may arrive later. A dash means the reading is unavailable.
+
+The meters go blank after three seconds without a fresh measurement. If the IC‑7300 itself replied over CI‑V within the last second and its frequency and RX/TX state match JTDX, the panel shows **«Повтор опроса» (Retrying)**. Allow up to one more second for readings to arrive. When they return, operation continues without a reset.
+
+![Brief check while waiting for readings](docs/ic7300-meters-retry.png)
+
+Without a fresh radio reply during TX, protection trips after three seconds without measurements. Even repeated replies cannot extend the check beyond four seconds from the last measurement. An explicit CAT fault or detected USB disconnect triggers a stop request immediately. Check the reason in the meters or log and verify TX on the radio itself.
 
 ![No fresh IC-7300 readings](docs/ic7300-meters-lost.png)
 

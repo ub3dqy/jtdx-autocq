@@ -7,7 +7,7 @@ namespace JtdxAutoCq
     internal sealed class MeterFrame
     {
         internal bool Tx;
-        internal int Hertz, Setting;
+        internal int Hertz, Setting=-1;
         internal string Mode, Filter;
         internal int Signal=-1, Ovf=-1, Po=-1, Swr=-1, Alc=-1, Comp=-1, Vd=-1, Id=-1;
     }
@@ -37,27 +37,21 @@ namespace JtdxAutoCq
             return raw;
         }
 
-        internal static MeterFrame Read(Func<string,int,string> ask,bool details=true)
+        // A PTT + frequency reply proves recent CI-V activity only. It cannot
+        // replace a complete protection sample or confirm RX for a reset.
+        internal static MeterFrame Read(Func<string,int,string> ask,bool details=true,
+            Action<bool,int> contact=null,Action<MeterFrame> protection=null)
         {
             string ptt=ask("1C00",3);
             if (ptt!="1C0000" && ptt!="1C0001") return null;
             var f=new MeterFrame { Tx=ptt=="1C0001", Hertz=Icom7300.ReadFrequency(ask) };
             if (f.Hertz<=0) return null;
+            if (contact!=null) contact(f.Tx,f.Hertz);
             if (f.Tx)
             {
                 f.Po=Value(ask,"1511");
                 if (f.Po>0) f.Swr=Value(ask,"1512");
             }
-            else
-            {
-                f.Signal=Value(ask,"1502");
-                if (details)
-                {
-                    string ovf=ask("1507",3);
-                    f.Ovf=ovf=="150701" ? 1 : ovf=="150700" ? 0 : -1;
-                }
-            }
-            f.Setting=Icom7300.ReadPower(ask);
             string mode=ask("2600",5);
             if (mode==null || mode.Length!=10 || !mode.StartsWith("2600",StringComparison.Ordinal) ||
                 (mode.Substring(6,2)!="00" && mode.Substring(6,2)!="01") ||
@@ -76,17 +70,27 @@ namespace JtdxAutoCq
             }
             if (mode[7]=='1') f.Mode+="-D";
             f.Filter="FIL"+mode[9];
-            if (details)
+            if (ask("1C00",3)!=ptt) return null;
+            if (!details) return f;
+            // Deliver an independent snapshot before any optional request.
+            // A timeout reading e.g. Vd must never discard Po or SWR.
+            if (protection!=null) protection(f);
+            var full=new MeterFrame { Tx=f.Tx,Hertz=f.Hertz,Mode=f.Mode,Filter=f.Filter,
+                Po=f.Po,Swr=f.Swr,Setting=Icom7300.ReadPower(ask) };
+            if (f.Tx)
             {
-                if (f.Tx)
-                {
-                    f.Alc=Value(ask,"1513");
-                    f.Comp=Value(ask,"1514");
-                }
-                f.Vd=Value(ask,"1515");
-                f.Id=Value(ask,"1516");
+                full.Alc=Value(ask,"1513");
+                full.Comp=Value(ask,"1514");
             }
-            return ask("1C00",3)==ptt ? f : null;
+            else
+            {
+                full.Signal=Value(ask,"1502");
+                string ovf=ask("1507",3);
+                full.Ovf=ovf=="150701" ? 1 : ovf=="150700" ? 0 : -1;
+            }
+            full.Vd=Value(ask,"1515");
+            full.Id=Value(ask,"1516");
+            return ask("1C00",3)==ptt ? full : null;
         }
 
         // IC-7300 full manual, CI-V command 15. Intermediate Po points
@@ -140,6 +144,31 @@ namespace JtdxAutoCq
     internal sealed class MeterHistory
     {
         internal const int StaleMs=3000;
+        internal const int RetryWindowMs=1000;
+        long contactAt=-1;
+        bool contactTx, unconfirmedTx;
+        int contactHz;
+        internal bool Checking;
+
+        internal void Contact(long sample,bool tx,int hz)
+        {
+            if (sample<=Last || sample<=contactAt || hz<=0) return;
+            contactAt=sample;
+            contactTx=tx;
+            if (tx) unconfirmedTx=true;
+            contactHz=hz;
+        }
+
+        internal bool RecentContact(long now)
+        { return contactAt>Last && contactAt<=now && now-contactAt<RetryWindowMs; }
+
+        // A partial reply never moves Last. Even a stream of valid PTT replies
+        // cannot postpone the hard deadline for actual Po and SWR measurements.
+        internal bool MayRetry(long now,bool transmitting,long dial)
+        {
+            return !Locked && Live!=null && now-Last>=StaleMs && now-Last<StaleMs+RetryWindowMs &&
+                RecentContact(now) && contactHz==dial && contactTx==transmitting;
+        }
         internal MeterLimits Limits=new MeterLimits();
         internal DateTime SampleUtc;
         internal string Trip="";
@@ -148,7 +177,7 @@ namespace JtdxAutoCq
         long tripAt=-1, nextHalt;
         int tripHertz;
         internal bool FreshRx(long now)
-        { return Live!=null && !Live.Tx && Last>tripAt && now>=Last && now-Last<StaleMs; }
+        { return !unconfirmedTx && Live!=null && !Live.Tx && Last>tripAt && now>=Last && now-Last<StaleMs; }
 
         internal bool TripIfNeeded(long now)
         {
@@ -161,12 +190,12 @@ namespace JtdxAutoCq
             return true;
         }
 
-        internal bool LinkLost(long now,bool transmitting,int dial)
+        internal bool LinkLost(long now,bool transmitting,int dial,string reason=null)
         {
-            if (Locked || !Guarding || !Limits.StopTx || !transmitting && (Live==null || !Live.Tx))
+            if (Locked || !Guarding || !Limits.StopTx || !transmitting && !unconfirmedTx && (Live==null || !Live.Tx))
                 return false;
             int hz=Live!=null && Live.Tx ? Live.Hertz : dial;
-            Trip=Alert="Пропала связь с IC-7300 во время передачи";
+            Trip=Alert=reason ?? "Пропала связь с IC-7300 во время передачи";
             Disconnect();
             tripAt=now;
             tripHertz=hz;
@@ -218,6 +247,9 @@ namespace JtdxAutoCq
         internal void Disconnect()
         {
             Live=null;
+            Checking=false;
+            contactAt=-1;
+            unconfirmedTx=false;
             tripHertz=0;
             zeroSince=-1;
             active="";
@@ -236,6 +268,8 @@ namespace JtdxAutoCq
                 Live.Mode==f.Mode && sample-Last<StaleMs;
             if (!continued) { active=""; zeroSince=-1; }
             Live=f;
+            Checking=false;
+            if (sample>=contactAt) unconfirmedTx=false;
             Last=sample;
             SampleUtc=utc;
             if (!f.Tx) { tripHertz=0; return ""; }

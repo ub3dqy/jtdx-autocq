@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.67.0")]
-[assembly: AssemblyFileVersion("0.9.67.0")]
+[assembly: AssemblyVersion("0.9.68.0")]
+[assembly: AssemblyFileVersion("0.9.68.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.67";
+        const string ModuleVersion = "0.9.68";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -1373,7 +1373,8 @@ namespace JtdxAutoCq
                     x.WriteElementString("RadioStartAllowed", (RemoteConnected() && CanStartRadio).ToString());
                     x.WriteElementString("MeterProtection", MeterProtectionEnabled.ToString());
                     x.WriteElementString("MeterTrip", meterHistory.Trip);
-                    x.WriteElementString("ReceiverOvf",meterHistory.Live==null || meterHistory.Live.Ovf<0 ? "unknown" :
+                    x.WriteElementString("MeterRetry",meterHistory.Checking.ToString());
+                    x.WriteElementString("ReceiverOvf",meterHistory.Checking || meterHistory.Live==null || meterHistory.Live.Ovf<0 ? "unknown" :
                         meterHistory.Live.Ovf==1 ? "overload" : "clear");
                     x.WriteElementString("UsbRecovery",usb==null ? "disabled" : usb.State);
                     x.WriteElementString("UsbStage",UsbBusy ? RecoveryProgress()+"\r\n"+RecoveryDetail() : usbNote);

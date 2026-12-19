@@ -99,11 +99,13 @@ namespace JtdxAutoCq
             RefreshMeters();
         }
 
-        bool LostDuringTx(long now) { return LatchLinkLoss(now,false); }
-        bool LatchLinkLoss(long now,bool reportedByJtdx)
+        const string CatLoss="Пропала связь CAT в JTDX во время передачи";
+        const string UsbLoss="USB IC-7300 отключился или переподключился при TX";
+        bool LostDuringTx(long now) { return LatchLinkLoss(now,false,CatLoss); }
+        bool LatchLinkLoss(long now,bool txObserved,string reason)
         {
             var s=engine.Status;
-            if (!meterHistory.LinkLost(now,reportedByJtdx || s!=null && s.Transmitting,s==null ? 0 : (int)s.Frequency)) return false;
+            if (!meterHistory.LinkLost(now,txObserved || s!=null && s.Transmitting,s==null ? 0 : (int)s.Frequency,reason)) return false;
             if (usb!=null) usb.Transmit(now,true);
             LatchStop("Защита IC-7300 · "+meterHistory.Trip+". Автомат выключен. Приём не подтверждён. Проверьте TX на аппарате!");
             return true;
@@ -123,14 +125,14 @@ namespace JtdxAutoCq
                 bool lost=false;
                 try
                 {
-                    long current=RadioAudio.Arrival(target.CodecId);
-                    lost=target.Arrival>0 && target.Arrival!=current;
+                    lost=RadioAudio.DeviceLost(target.CodecId,target.Arrival) ||
+                        RadioAudio.DeviceLost(target.BridgeId,target.BridgeArrival);
                 }
                 catch (Exception) { }
                 IcomReturn(delegate {
                     deviceChecking=false;
                     if (lost && epoch==meterEpoch && target==usbTarget && !MeterSuspended &&
-                        icomClock.ElapsedMilliseconds-now<1200) LatchLinkLoss(icomClock.ElapsedMilliseconds,true);
+                        icomClock.ElapsedMilliseconds-now<1200) LatchLinkLoss(icomClock.ElapsedMilliseconds,true,UsbLoss);
                 });
             });
         }
@@ -146,15 +148,11 @@ namespace JtdxAutoCq
         void OnMeterFrame(MeterFrame frame,long sample,long now,DateTime utc)
         {
             var h=meterHistory;
+            bool delayed=h.Checking;
             string warning=h.Accept(frame,sample,now,utc);
             if (h.Last!=sample || h.Live!=frame) return;
             meterLost=false;
-            if (!frame.Tx && frame.Ovf>=0 && ovfReported!=(frame.Ovf==1))
-            {
-                ovfReported=frame.Ovf==1;
-                Log(ovfReported ? "IC-7300 · OVF. Перегрузка приёмника на "+frame.Hertz+" Гц. Проверьте ATT и предусилитель." :
-                    "IC-7300 · OVF погас. Перегрузки приёмника нет.");
-            }
+            if (delayed) Log("IC-7300 · Показания снова поступают. Проверяю КСВ и мощность.");
             bool managed=engine.Armed || startingWithHistory || PossibleTx;
             if (managed && h.TripIfNeeded(now))
             {
@@ -166,6 +164,60 @@ namespace JtdxAutoCq
                 meterConfirmed=true;
                 Log("IC-7300 подтвердил приём после срабатывания защиты. Автомат остаётся выключенным.");
             }
+            if (h.Locked || delayed || warning!="" || !waitingDetails) RefreshMeters();
+        }
+
+        bool waitingDetails;
+        void CompleteMeterDetails(MeterFrame full,long sample)
+        {
+            var h=meterHistory;
+            if (h.Last!=sample || h.Live==null || h.Checking || h.Live.Tx!=full.Tx ||
+                h.Live.Hertz!=full.Hertz) return;
+            // Enrich exactly one accepted sample. Do not refresh its timestamp
+            // or count the same Po value twice towards the low-power timer.
+            h.Live=full;
+            if (!full.Tx && full.Ovf>=0 && ovfReported!=(full.Ovf==1))
+            {
+                ovfReported=full.Ovf==1;
+                Log(ovfReported ? "IC-7300 · OVF. Перегрузка приёмника на "+full.Hertz+" Гц. Проверьте ATT и предусилитель." :
+                    "IC-7300 · OVF погас. Перегрузки приёмника нет.");
+            }
+            RefreshMeters();
+        }
+
+        void CheckMeterDeadline(long now)
+        {
+            var h=meterHistory;
+            var s=engine.Status;
+            long age=now-(h.Live!=null ? h.Last : meterOpened);
+            if (meterLost)
+            {
+                if (!h.Locked && h.Guarding) LatchLinkLoss(now,false,"Передача без свежих показаний IC-7300");
+                return;
+            }
+            if (age<MeterHistory.StaleMs) return;
+            if (h.Guarding && s!=null && CatNative && h.MayRetry(now,s.Transmitting,(long)s.Frequency))
+            {
+                if (!h.Checking)
+                {
+                    h.Checking=true;
+                    nextMeter=now;
+                    Log("IC-7300 · Показания задержались на "+age+" мс. Получен ответ CI-V, повторяю короткий опрос.");
+                    RefreshMeters();
+                }
+                return;
+            }
+            string reason=h.RecentContact(now) ? "IC-7300 отвечает, нет данных для защиты TX" :
+                "Нет свежего ответа IC-7300 по CI-V";
+            bool tripped=LatchLinkLoss(now,false,reason);
+            h.Expire(now);
+            if (!tripped && (h.Guarding || usb!=null && !usb.Fault) && (engine.Armed || PossibleTx) && h.Last>=0)
+                StopForRadioFault(reason+". Автомат остановлен. Проверьте TX на трансивере.");
+            if (tripped || h.Last>=0 || h.Guarding)
+                Log("IC-7300 · "+reason+". С момента последнего измерения или начала опроса "+age+
+                    " мс. Опрос "+(pendingMeter!=null ? "ещё выполняется" : "не дал свежих данных")+".");
+            meterLost=true;
+            meterReason=reason+". Проверьте OmniRig";
             RefreshMeters();
         }
 
@@ -175,7 +227,8 @@ namespace JtdxAutoCq
             var h=meterHistory;
             long now=icomClock.ElapsedMilliseconds;
             bool linked=meterProfile && RemoteConnected() && nativeStatusSeen;
-            if (!linked && h.Guarding && !MeterSuspended && !closeWhenDone) LostDuringTx(now);
+            if (!linked && h.Guarding && !MeterSuspended && !closeWhenDone)
+                LatchLinkLoss(now,false,"Пропала связь с JTDX во время передачи");
             h.Guarding=linked && h.Limits.StopTx;
             if (h.Locked && linked && h.RetryHalt(now,PossibleTx)) SendHalt();
             // The form is only a view. Closing or minimizing it must not disarm the guard.
@@ -184,7 +237,7 @@ namespace JtdxAutoCq
             {
                 if (meterPolling) { ++meterEpoch; meterPolling=false; }
                 h.Disconnect();
-                meterLost=false;
+                meterLost=waitingDetails=false;
                 meterReason=localStandby || cat!=null && cat.Sleeping ?
                     "Ожидание включения IC-7300" : "Опрос приостановлен. Жду окончания настройки";
                 if (meters!=null || h.Locked) RefreshMeters();
@@ -198,17 +251,7 @@ namespace JtdxAutoCq
                 RefreshMeters();
             }
             WatchTxDevice(now);
-            if (!meterLost && (h.Live!=null ? now-h.Last>=MeterHistory.StaleMs : now-meterOpened>=MeterHistory.StaleMs))
-            {
-                bool tripped=LostDuringTx(now);
-                h.Expire(now);
-                if (!tripped && usb!=null && !usb.Fault && (engine.Armed || PossibleTx) && h.Last>=0)
-                    StopForRadioFault("Пропали показания IC-7300. Автомат остановлен. Проверьте TX на трансивере.");
-                else if (!tripped && (h.Last>=0 || h.Guarding)) Log("IC-7300 · Нет свежих показаний приборов. Проверьте CAT.");
-                meterLost=true;
-                meterReason="Нет свежих данных. Проверьте IC-7300 и OmniRig Rig 1";
-                RefreshMeters();
-            }
+            CheckMeterDeadline(now);
             var lane=channel;
             if (pendingMeter!=null && pendingMeter.Retired) { pendingMeter=null; ++meterEpoch; }
             if (now<nextMeter || pendingMeter!=null || lane.Active || lane.Retired || catReading ||
@@ -216,8 +259,9 @@ namespace JtdxAutoCq
             nextMeter=now+600;
             pendingMeter=lane;
             int epoch=meterEpoch;
-            bool details=now>=retryMeterDetails;
             int emergency=linked ? h.EmergencyFrequency(now) : 0;
+            bool details=emergency==0 && now>=retryMeterDetails && (h.Live==null || now-h.Last<1200);
+            waitingDetails=details;
             DateTime utc=DateTime.UtcNow;
             IcomWorker(delegate {
                 MeterFrame frame=null;
@@ -226,21 +270,37 @@ namespace JtdxAutoCq
                 try
                 {
                     using (lane.Enter(icomClock,0))
-                        if (valid()) frame=new RemoteOmniRig().ReadMeters(valid,details,emergency);
+                        if (valid()) frame=new RemoteOmniRig().ReadMeters(valid,details,emergency,
+                            (tx,hz)=>IcomReturn(delegate {
+                                if (pendingMeter==lane && valid() && !MeterSuspended) h.Contact(now,tx,hz);
+                            }),
+                            core=>IcomReturn(delegate {
+                                if (pendingMeter==lane && valid() && !MeterSuspended)
+                                    OnMeterFrame(core,now,icomClock.ElapsedMilliseconds,utc);
+                            }));
                 }
                 catch (Exception) { } // The UI clock expires old data independently of this worker.
                 IcomReturn(delegate {
                     if (pendingMeter!=lane) return;
                     pendingMeter=null;
+                    waitingDetails=false;
                     if (lane.Retired || meterEpoch!=epoch || MeterSuspended) return;
                     long at=icomClock.ElapsedMilliseconds;
                     if (frame==null || !valid())
                     {
-                        h.InterruptLowPower();
-                        if (details && at-now>=MeterBudget) retryMeterDetails=at+10000;
+                        if (h.Last!=now)
+                        {
+                            h.InterruptLowPower();
+                            nextMeter=at+150;
+                        }
+                        else RefreshMeters();
+                        // Mixed RX/TX reads can happen at every slot boundary.
+                        // Retry the essential measurements first.
+                        if (details) retryMeterDetails=at+(at-now>=MeterBudget ? 10000 : 1000);
                         return;
                     }
-                    OnMeterFrame(frame,now,at,utc);
+                    if (details) CompleteMeterDetails(frame,now);
+                    else OnMeterFrame(frame,now,at,utc);
                 });
             });
         }

@@ -122,6 +122,8 @@ static class StationRepairTests
         });
         run("USB device identity, exact COM port and no extra launch arguments",delegate {
             Check(!StationRepair.Changed(0,8) && !StationRepair.Changed(9,0) && !StationRepair.Changed(8,8) && StationRepair.Changed(8,9));
+            Check(!StationRepair.DeviceLost(9,0,false) && !StationRepair.DeviceLost(9,9,false));
+            Check(StationRepair.DeviceLost(9,0,true) && StationRepair.DeviceLost(9,10,false));
             Check(StationClients.PortMatches("COM 3","COM3") && !StationClients.PortMatches("COM 30","COM3"));
             const string app=@"D:\radio\jtdx.exe";
             Check(StationClients.DefaultLaunch("\""+app+"\" ",app));

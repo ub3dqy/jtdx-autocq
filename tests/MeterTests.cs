@@ -115,9 +115,50 @@ static class MeterTests
         run("Meter slow link keeps Po, SWR and both PTT checks without stale extras",delegate {
             var radio=new Fake();
             var f=IcomMeters.Read(radio.Ask,false);
-            Check(f.Tx && f.Po==114 && f.Swr==80 && f.Mode=="USB-D" && f.Setting==35);
-            Check(f.Alc<0 && f.Comp<0 && f.Id<0 && f.Vd<0 && radio.Reads.Count==7);
+            Check(f.Tx && f.Po==114 && f.Swr==80 && f.Mode=="USB-D" && f.Setting<0);
+            Check(f.Alc<0 && f.Comp<0 && f.Id<0 && f.Vd<0 && radio.Reads.Count==6);
             Check(IcomMeters.Read(new Fake { End="1C0000" }.Ask,false)==null);
+        });
+        run("Slow auxiliary meter cannot hide SWR or delay the protection snapshot",delegate {
+            foreach (string blocked in new[] {"140A","1513","1514","1515","1516"})
+            {
+                var radio=new Fake();
+                var h=new MeterHistory { Guarding=true };
+                int contacts=0,frames=0;
+                bool timedOut=false;
+                try
+                {
+                    IcomMeters.Read((cmd,n)=>{
+                        if (cmd==blocked) { Check(h.Locked); throw new TimeoutException(); }
+                        return radio.Ask(cmd,n);
+                    },true,(tx,hz)=>{ Check(tx && hz==3573000); ++contacts; },core=>{
+                        Check(core.Swr==80 && core.Po==114 && core.Vd<0 && core.Setting<0);
+                        Check(radio.Reads.Count==6 && radio.Reads[5]=="1C00");
+                        h.Accept(core,50,100,utc);
+                        Check(h.TripIfNeeded(100));
+                        ++frames;
+                    });
+                }
+                catch (TimeoutException) { timedOut=true; }
+                Check(timedOut && contacts==1 && frames==1 && h.Locked && h.Last==50);
+            }
+        });
+        run("Critical read rejects a PTT transition and a missing SWR, extras never mutate the accepted sample",delegate {
+            int count=0;
+            Action<MeterFrame> accept=f=>++count;
+            Check(IcomMeters.Read(new Fake {End="1C0000"}.Ask,true,null,accept)==null && count==0);
+            var radio=new Fake();
+            try { IcomMeters.Read((cmd,n)=>cmd=="1512" ? null : radio.Ask(cmd,n),true,null,accept); }
+            catch (InvalidOperationException) {}
+            Check(count==0);
+            radio=new Fake();
+            MeterFrame snapshot=null;
+            var full=IcomMeters.Read(radio.Ask,true,null,f=>snapshot=f);
+            Check(full!=snapshot && snapshot.Po==full.Po && full.Setting==35 && snapshot.Setting<0);
+            radio=new Fake();
+            int ptt=0;
+            full=IcomMeters.Read((cmd,n)=>cmd=="1C00" && ++ptt==3 ? "1C0000" : radio.Ask(cmd,n),true,null,accept);
+            Check(full==null && count==1);
         });
         run("Meter scale anchors, clipped and missing values",delegate {
             Check(IcomMeters.Ratio(0)==1 && IcomMeters.Ratio(48)==1.5 && IcomMeters.Ratio(120)==3);
@@ -197,11 +238,12 @@ static class MeterTests
             using (var main=new MainForm(true))
             {
                 Check(main.Controls.Find("icomMeters",true).Length==1);
-                foreach (string state in new[] {"tx","rx","lost"})
+                foreach (string state in new[] {"tx","rx","lost","retry"})
                 using (var win=(Form)typeof(MainForm).GetMethod("MeterDemoForm",flags).Invoke(main,new object[]{state}))
                 {
                     var h=(MeterHistory)win.GetType().GetField("history",flags).GetValue(win);
                     Check(win.Text.Contains("ДЕМО") && h.Peak==114 && h.Locked==(state=="rx"));
+                    Check(h.Checking==(state=="retry"));
                     Check(state=="lost" ? h.Live==null : state=="rx" ? !h.Live.Tx && h.Alert!="" : h.Live.Tx);
                 }
             }

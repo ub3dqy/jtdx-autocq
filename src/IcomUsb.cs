@@ -21,8 +21,8 @@ namespace JtdxAutoCq
         const string Hub = @"USB\VID_0451&PID_2046";
         const string EnumRoot = @"SYSTEM\CurrentControlSet\Enum\";
         internal string Port;
-        internal string CodecId;
-        internal long Arrival;
+        internal string CodecId, BridgeId;
+        internal long Arrival, BridgeArrival;
         string portPath, identity;
         uint index;
 
@@ -124,6 +124,7 @@ namespace JtdxAutoCq
                     Require(paths.Length==1);
                     string codec=children.First(s=>Model(s,Codec));
                     found = new IcomUsb {Port=com, index=port, portPath=paths[0], CodecId=codec,
+                        BridgeId=instance, BridgeArrival=RadioAudio.Arrival(instance),
                         Arrival=RadioAudio.Arrival(codec), identity=id+"|"+instance+"|"+codec};
                 }
             }

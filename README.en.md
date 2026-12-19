@@ -105,6 +105,10 @@ Open **«Приборы IC-7300»** (IC-7300 meters) and select **«Поверх
 
 **Transmit protection** stays active with the panel closed while AutoCQ is connected to JTDX through OmniRig Rig 1. By default, AutoCQ stops automation and sends a stop request at SWR 2.0 or above, or after two seconds of zero output. Adjust the limits in **«Настройки защиты»**. [Set limits and reset protection](USER-GUIDE.en.md#ic-7300-transmit-protection)
 
+**«Повтор опроса» (Retrying)** means the IC‑7300 replied but some readings are late. When frequency and RX/TX state match JTDX, AutoCQ allows up to one more second to collect the readings. No action is needed. Automation continues if the checks pass.
+
+![Retrying the IC‑7300 meter check](docs/ic7300-meters-retry.png)
+
 **If USB drops during transmission, check TX on the IC-7300 immediately.** The stop request may never reach the radio. Stop TX manually if it continues. The start lock survives an AutoCQ restart. Remote operation requires an independent way to stop TX.
 
 **If the link drops during TX**, check the IC‑7300 itself immediately. Stop TX manually if the radio is still transmitting. The meter window shows the current step and countdown. Only when you are at the radio, have seen the green TX/RX light yourself and have disabled the amplifier, click **«Передачу снял вручную — восстановить связь»** (I stopped TX manually — restore the connection). Automation stays off. [Recovery guide](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)

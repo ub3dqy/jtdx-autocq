@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.67 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.68 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -60,7 +60,10 @@
 <p>After fixing the problem, open the meters and click <strong>«Сбросить защиту»</strong> (Reset protection). This button becomes available when the radio confirms receive and JTDX has stopped TX. The lock survives a restart. Start automation again manually.</p>
 <p><strong>If the link fails during TX</strong>, AutoCQ requests a stop and locks out new sessions when protection is enabled. Check the TX/RX light on the IC‑7300 immediately. If it is red, stop transmission manually. With USB disconnected the computer may no longer be able to stop TX. Arrange an independent way to stop transmission before operating remotely.</p>
 <p><img loading="lazy" src="ic7300-meters-usb.png" alt="Reset remains unavailable until the IC-7300 confirms receive"></p>
-<p>The meters go blank after three seconds without fresh readings. A missing reply does not count as zero output. Even if JTDX reports RX, wait for the IC-7300 to confirm receive.</p>
+<p><strong>When readings are late</strong>, AutoCQ checks RX/TX state, frequency and mode first. During TX it also reads Po and, when there is output, SWR. Voltage, current and other details may arrive later. A dash means the reading is unavailable.</p>
+<p>The meters go blank after three seconds without a fresh measurement. If the IC‑7300 itself replied over CI‑V within the last second and its frequency and RX/TX state match JTDX, the panel shows <strong>«Повтор опроса» (Retrying)</strong>. Allow up to one more second for readings to arrive. When they return, operation continues without a reset.</p>
+<p><img loading="lazy" src="ic7300-meters-retry.png" alt="Brief check while waiting for readings"></p>
+<p>Without a fresh radio reply during TX, protection trips after three seconds without measurements. Even repeated replies cannot extend the check beyond four seconds from the last measurement. An explicit CAT fault or detected USB disconnect triggers a stop request immediately. Check the reason in the meters or log and verify TX on the radio itself.</p>
 <p><img loading="lazy" src="ic7300-meters-lost.png" alt="No fresh IC-7300 readings"></p>
 <p>Polling can miss brief spikes. If USB fails, a stop command may never reach the radio. Keep an independent way to stop TX when operating remotely. The scales use the <a href="https://icomuk.co.uk/files/icom/PDF/advancedManuals/IC-7300_ENG_FM_12.pdf#page=161">Icom CI-V table</a> and <a href="https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/ic7300.c">Hamlib data</a>.</p>
 <h3 id="remote">Remote control</h3>

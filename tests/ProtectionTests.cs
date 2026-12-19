@@ -122,6 +122,98 @@ static class ProtectionTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("Brief meter delay during RX to TX handoff keeps the active session only with fresh matching CI-V",delegate {
+            foreach (string mode in new[]{"FT8","FT4"})
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                var engine=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                h.Guarding=true;
+                Set(form,"meterProfile",true);
+                engine.Status.Mode=mode;
+                engine.Start(DateTime.UtcNow);
+                engine.Status.TxEnabled=engine.Status.Transmitting=true;
+                int halt=0;
+                engine.RequestHalt=()=>++halt;
+                Call(form,"OnMeterFrame",Rx(),0L,0L,Utc);
+                h.Contact(2740,true,Dial);
+                Call(form,"CheckMeterDeadline",3020L);
+                Check(h.Checking && h.Last==0 && !h.FreshRx(3020) && !h.Locked && engine.Armed && halt==0);
+                Call(form,"OnMeterFrame",Tx(65,40),3100L,3350L,Utc);
+                Check(!h.Checking && !h.Locked && h.Last==3100 && engine.Armed && halt==0);
+                Call(form,"OnMeterFrame",Tx(65,80),3700L,3800L,Utc);
+                Check(h.Locked && h.Trip.Contains("КСВ") && !engine.Armed && halt==1);
+            }
+        });
+        run("No hardware reply, stale reply, wrong frequency or conflicting PTT never extend the three-second deadline",delegate {
+            foreach (string kind in new[]{"none","old","wrong","rx","future"})
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                var engine=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                h.Guarding=true;
+                Set(form,"meterProfile",true);
+                engine.Start(DateTime.UtcNow);
+                engine.Status.TxEnabled=engine.Status.Transmitting=true;
+                int halt=0;
+                engine.RequestHalt=()=>++halt;
+                Call(form,"OnMeterFrame",Tx(65,40),0L,0L,Utc);
+                if (kind!="none") h.Contact(kind=="old" ? 2000 : kind=="future" ? 3200 : 2900,
+                    kind!="rx",kind=="wrong" ? Dial+55 : Dial);
+                Call(form,"CheckMeterDeadline",2999L);
+                Check(!h.Locked && engine.Armed && halt==0);
+                Call(form,"CheckMeterDeadline",3000L);
+                Check(h.Locked && !engine.Armed && halt==1 && !h.Checking && h.Live==null);
+                Call(form,"CheckMeterDeadline",4200L);
+                Check(halt==1 && !h.CanReset(4200,true));
+            }
+        });
+        run("Repeated partial replies cannot prolong TX beyond the fixed limit or bypass an explicit CAT or USB fault",delegate {
+            foreach (string kind in new[]{"cat","usb","missing","timeout"})
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                var engine=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                h.Guarding=true;
+                Set(form,"meterProfile",true);
+                engine.Start(DateTime.UtcNow);
+                engine.Status.TxEnabled=engine.Status.Transmitting=true;
+                int halt=0;
+                engine.RequestHalt=()=>++halt;
+                Call(form,"OnMeterFrame",Tx(65,40),0L,0L,Utc);
+                h.Contact(2500,true,Dial);
+                Call(form,"CheckMeterDeadline",3000L);
+                Check(h.Checking && engine.Armed && halt==0);
+                if (kind=="cat") { Set(form,"cat",new CatRecovery()); Call(form,"CatFault"); }
+                else if (kind=="usb") Call(form,"LatchLinkLoss",3100L,true,"USB");
+                else if (kind=="missing") Call(form,"CheckMeterDeadline",3500L);
+                else
+                {
+                    h.Contact(3800,true,Dial);
+                    Call(form,"CheckMeterDeadline",3999L);
+                    Check(h.Checking && h.Last==0 && engine.Armed && halt==0);
+                    Call(form,"CheckMeterDeadline",4000L);
+                }
+                Check(h.Locked && !engine.Armed && halt==1 && !h.Checking);
+                Call(form,"OnMeterFrame",Rx(),4300L,4450L,Utc);
+                Check(h.Locked && !engine.Armed);
+            }
+        });
+        run("Partial hardware TX cannot confirm receive or unlock a stopped station",delegate {
+            var h=NewHistory();
+            h.Accept(Rx(),0,0,Utc);
+            h.Contact(500,true,Dial);
+            Check(!h.FreshRx(501) && !h.CanReset(501,true));
+            h.Contact(600,false,Dial);
+            Check(!h.FreshRx(601) && h.LinkLost(3200,false,Dial));
+            h.Contact(3400,false,Dial);
+            Check(!h.CanReset(3401,true));
+            h.Accept(Rx(),3600,3620,Utc);
+            Check(h.CanReset(3621,true));
+        });
         run("USB lost mid TX: persisted lock, HaltTX, no restart in FT8/FT4 including remote and all target modes",delegate {
             foreach (string mode in new[]{"FT8","FT4"})
                 foreach (string action in new[]{"cq","monitor","awards","expeditions","remote"})

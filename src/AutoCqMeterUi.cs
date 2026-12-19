@@ -36,7 +36,8 @@ namespace JtdxAutoCq
 
         void MeterBadge(bool warning,bool lost)
         {
-            string label=meterHistory.Locked ? "Тревога · проверьте TX" : lost ? "Приборы · нет данных" : warning ? "Приборы · тревога" : "Приборы IC-7300";
+            string label=meterHistory.Locked ? "Тревога · проверьте TX" : meterHistory.Checking ? "Приборы · повтор опроса" :
+                lost ? "Приборы · нет данных" : warning ? "Приборы · тревога" : "Приборы IC-7300";
             if (meterButton.Text==label) return;
             meterButton.Text=label;
             if (lost || warning) StyleButton(meterButton,Color.FromArgb(156,44,47),Color.White,Color.Salmon);
@@ -157,9 +158,15 @@ namespace JtdxAutoCq
                     Po=114,Swr=22,Alc=0,Comp=0,Vd=150,Id=108 };
                 history.Accept(tx,0,0,t);
                 if (state=="tx") return;
+                if (state=="retry")
+                {
+                    history.Contact(2750,true,tx.Hertz);
+                    history.Checking=history.MayRetry(3000,true,tx.Hertz);
+                    return;
+                }
                 if (state=="usb" || previewRecovery)
                 {
-                    history.LinkLost(1000,true,tx.Hertz);
+                    history.LinkLost(1000,true,tx.Hertz,UsbLoss);
                     return;
                 }
                 if (state=="ovf")

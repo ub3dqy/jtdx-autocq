@@ -39,6 +39,11 @@ namespace JtdxAutoCq
         internal static bool Changed(long previous,long current)
         { return previous>0 && current>0 && previous!=current; }
 
+        // A missing arrival timestamp can be a transient property read error.
+        // Confirm that the device itself disappeared before tripping on zero.
+        internal static bool DeviceLost(long previous,long current,bool missing)
+        { return missing || Changed(previous,current); }
+
         internal RepairStep Decide(long now,int status,bool hardwareRx,bool catReady,AudioLink sound,
             bool mayRebind,bool standard,bool quiet,bool desktopIdle=true)
         {

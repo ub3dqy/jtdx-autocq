@@ -24,6 +24,13 @@ namespace JtdxAutoCq
         }
         internal static long Arrival(string id)
         { return BitConverter.ToInt64(Property(id,"83DA6326-97A6-4088-9453-A1923F573B29",102,16,8),0); }
+        internal static bool DeviceLost(string id,long previous)
+        {
+            long current=Arrival(id);
+            uint node;
+            bool missing=current==0 && !String.IsNullOrEmpty(id) && CM_Locate_DevNodeW(out node,id,0)==13;
+            return StationRepair.DeviceLost(previous,current,missing);
+        }
         static Guid Container(string id)
         { return new Guid(Property(id,"8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C",2,13,16)); }
 
