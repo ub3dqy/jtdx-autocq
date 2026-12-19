@@ -446,6 +446,7 @@ namespace JtdxAutoCq
 
         void IcomTick()
         {
+            if (localStandby || powerBusy) return;
             long now=icomClock.ElapsedMilliseconds;
             if (correctingDial && (!RemoteConnected() || !CatNative || UsbBusy || !RemoteIdle())) ++dialEpoch;
             if (startupDial!=null)

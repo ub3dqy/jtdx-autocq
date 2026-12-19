@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.61.0")]
-[assembly: AssemblyFileVersion("0.9.61.0")]
+[assembly: AssemblyVersion("0.9.62.0")]
+[assembly: AssemblyFileVersion("0.9.62.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.61";
+        const string ModuleVersion = "0.9.62";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -321,6 +321,7 @@ namespace JtdxAutoCq
             sessionInfo.TextAlign = ContentAlignment.MiddleRight;
             sessionInfo.Font = new Font("Consolas", 13F, FontStyle.Bold);
             header.Controls.Add(sessionInfo);
+            AddIcomPowerButton(authorBadge);
             radio.SetBounds(26, 68, 908, 26);
             radio.Font = new Font("Segoe UI Semibold", 13F); header.Controls.Add(radio);
             counts.SetBounds(26, 102, 908, 22); counts.ForeColor = Color.FromArgb(193, 209, 224);
@@ -948,6 +949,7 @@ namespace JtdxAutoCq
         void PrepareConnection()
         {
             if (JtdxPatcher.IsRunning()) throw new InvalidOperationException("JTDX уже запущен. Закройте его, нажмите «1. Подготовить», затем запустите JTDX обычным способом. При работе с LogHX используйте его значок в журнале.");
+            if (localStandby) throw new InvalidOperationException("Откройте «Питание IC-7300» и дождитесь подтверждения приёма.");
             if (!File.Exists(jtdxPath) || JtdxPatcher.HashFile(jtdxPath) != NativeQueueHash)
             {
                 using(var setup = new SetupDialog(jtdxPath))
@@ -1213,6 +1215,7 @@ namespace JtdxAutoCq
                     bridge.Poll(); tail.Read(ReadRadioLine);
                     bool running = JtdxPatcher.IsRunning();
                     jtdxPresent = running;
+                    CheckPowerRequest();
                     CatTick(icomClock.ElapsedMilliseconds);
                     IcomTick();
                     if (remote != null) RemoteTick();
@@ -1472,6 +1475,7 @@ namespace JtdxAutoCq
         }
         void ClosingForm(object sender, FormClosingEventArgs e)
         {
+            CancelPowerRequest();
             StopUsbSession();
             DisableRemote();
             engine.Stop("Автомат выключен.", true);

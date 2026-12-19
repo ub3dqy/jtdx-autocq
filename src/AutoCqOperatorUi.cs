@@ -169,6 +169,7 @@ namespace JtdxAutoCq
 
         void HaltAutomation()
         {
+            CancelPowerRequest();
             if (cat != null && !CatNative) cat.Cancel();
             ++dialEpoch; startupDial=null;
             CancelUsbWait();

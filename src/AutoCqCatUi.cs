@@ -29,7 +29,7 @@ namespace JtdxAutoCq
         {
             get
             {
-                if (UsbBusy || StartupBusy || usb != null && usb.Fault) return false;
+                if (localStandby || powerBusy || UsbBusy || StartupBusy || usb != null && usb.Fault) return false;
                 return cat == null || RemoteConnected() && nativeStatusSeen &&
                     cat.Ready(icomClock.ElapsedMilliseconds,(long)engine.Status.Frequency) &&
                     !PossibleTx && !engine.Status.Watchdog;
@@ -39,6 +39,7 @@ namespace JtdxAutoCq
         {
             get
             {
+                if (localStandby) return "Откройте «Питание IC-7300» для включения трансивера или проверки приёма.";
                 if (cat == null) return "Проверьте связь с IC-7300.";
                 if (usb!=null && usb.Fault && !usb.Suppressed) return usbNote;
                 if (!RemoteConnected()) return "Жду подключения JTDX.";
@@ -86,6 +87,7 @@ namespace JtdxAutoCq
 
         void CatTick(long now)
         {
+            if (localStandby || powerBusy) return;
             CatRecovery check = cat;
             if (check == null || check.Sleeping || !RemoteConnected() || !nativeStatusSeen) return;
             bool idle = !engine.Armed && !startingWithHistory && !closeWhenDone && !PossibleTx &&

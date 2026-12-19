@@ -68,6 +68,14 @@ static class RenderScreenshots
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        bool powerOnly=args.Length>1 && args[1]=="power";
+        if (powerOnly || args.Length==1)
+            using (var main=new MainForm(true))
+            {
+                ((Timer)Field(main,"timer")).Stop();
+                using (var form=(Form)Invoke(main,"PowerDemoForm"))
+                    Save(form,Path.Combine(directory,"ic7300-power.png"));
+            }
         if (args.Length > 1 && args[1]=="ic7300")
         {
             using (var main=new MainForm(true))
@@ -84,9 +92,9 @@ static class RenderScreenshots
             SaveOperatorTools(directory);
             return;
         }
-        SaveExpeditions(directory);
+        if (!powerOnly) SaveExpeditions(directory);
         if (args.Length > 1 && args[1] == "expeditions") return;
-        SaveOperatorTools(directory);
+        if (!powerOnly) SaveOperatorTools(directory);
         string version=typeof(MainForm).Assembly.GetName().Version.ToString(3);
         using(var form=new MainForm(true))
         {
@@ -97,6 +105,7 @@ static class RenderScreenshots
             Invoke(form,"UpdateUi");
             Save(form,Path.Combine(directory,"autocq-demo.png"));
         }
+        if (powerOnly) return;
         using (var form = new MainForm(true))
         {
             ((Timer)Field(form, "timer")).Stop();

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.61 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.62 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -24,6 +24,16 @@
 <p>If a frequency, mode or TX period change stops the session, AutoCQ tells you what changed. For a frequency change, it shows both frequencies and the difference in hertz. The reason also appears in the log and session results.</p>
 <p><img loading="lazy" src="frequency-stop-demo.png" alt="AutoCQ shows a 40 Hz retune in the status message and log"></p>
 <p><strong>«Как пользоваться»</strong> opens the Russian offline guide. The English offline guide is <strong>docs/user-guide.en.html</strong>. <strong>«Обновления»</strong> opens Updates.</p>
+<h3 id="ic7300-power">IC-7300 power</h3>
+<p>The <strong>«Питание IC-7300»</strong> (IC-7300 power) button appears next to Updates in the main window when OmniRig Rig 1 is set to IC-7300, IC-7300-DATA or IC-7300-DATA-FIL1. This works locally without a website account or USB recovery permission.</p>
+<ol>
+<li>Leave the power supply on and the USB cable connected. Close RS-BA1. Start LogHX and AutoCQ with the same Windows privileges. Check that LogHX uses OmniRig Rig 1.</li>
+<li>Open <strong>«Питание IC-7300»</strong>. If the radio display is dark, click <strong>«Включить IC-7300»</strong> (Power on) once. Allow up to 30 seconds for a response. Wait for «IC-7300 на приёме» (Receiving) and check the frequency.</li>
+<li>Close the power window. Click <strong>«1. Подготовить»</strong> (Prepare) and open JTDX from LogHX. If JTDX is already running, wait for the CAT indicator to turn green. Check reception before starting automation.</li>
+</ol>
+<p><img loading="lazy" src="ic7300-power.png" alt="Power on option when the IC-7300 does not respond"></p>
+<p>To <strong>turn the radio off</strong>, stop automation and check that transmission has ended. Open «Питание IC-7300», click <strong>«Выключить IC-7300»</strong> (Power off) and confirm. Check that the display goes dark. Losing contact with OmniRig alone cannot confirm shutdown.</p>
+<p>If the radio is already on but does not respond, check the USB cable, COM port, CI-V address 94h, 115200 baud and USB Echo Back ON. Click «Проверить» (Check). Power controls are locked while website access is enabled, automation is active, TX is enabled or USB recovery is in progress.</p>
 <h3 id="remote">Remote control</h3>
 <p><a href="https://ub3dqy.com/en/account/remote/">IC‑7300 station panel</a></p>
 <p>Leave the station PC and power supply on. Connect the IC‑7300 over USB and disconnect the amplifier. Keep LogHX, JTDX and AutoCQ on the station PC. To listen, open <a href="https://ub3dqy.com/en/account/remote/audio/station/">At the radio</a> on the station PC and enter the separate audio code in the panel's listening section.</p>

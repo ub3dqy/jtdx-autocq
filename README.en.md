@@ -91,6 +91,14 @@ The same menu lets you save settings under a name and check **«Итоги се�
 
 ![Finding DXCC targets using the main logbook](docs/dxcc-targets-demo.png)
 
+## Control IC‑7300 power from your PC
+
+Leave the supply on and the USB cable connected. Start LogHX with OmniRig Rig 1 and open AutoCQ. Click **«Питание IC-7300» → «Включить IC-7300»** (Power on) at the top. Once you see the frequency and receive status, click **«1. Подготовить»** (Prepare) and start JTDX from LogHX.
+
+When finished, stop automation, check that transmission has ended and turn the radio off in the same window. No website sign-in is required. [Set up and check power control](USER-GUIDE.en.md#ic-7300-power)
+
+![Power on option when the IC-7300 does not respond](docs/ic7300-power.png)
+
 ## IC‑7300 station panel
 
 Open the [station panel](https://ub3dqy.com/en/account/remote/) on a phone or computer to see the current DX call, TX state and time remaining. You can start AutoCQ, pause after a QSO, resume or halt TX. With an IC‑7300 you can also turn the radio on or off, change bands and adjust RF POWER. Enable access on the station PC first. [Link your station](USER-GUIDE.en.md#remote-control)

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
+using System.Windows.Forms;
 using System.Web.Script.Serialization;
 using JtdxAutoCq;
 
@@ -42,6 +44,75 @@ static class RemoteTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("Local power dialog: keep USB asleep until fresh RX, never arm automation on wake",delegate {
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            var radio=new Fake();
+            var usb=new UsbRecovery();
+            var cat=new CatRecovery();
+            using (var main=new MainForm(true))
+            using (var form=(Form)typeof(MainForm).GetMethod("PowerDemoForm",flags).Invoke(main,null))
+            {
+                typeof(MainForm).GetField("usb",flags).SetValue(main,usb);
+                typeof(MainForm).GetField("cat",flags).SetValue(main,cat);
+                var button=(Button)form.GetType().GetField("switchPower",flags).GetValue(form);
+                var state=(Label)form.GetType().GetField("state",flags).GetValue(form);
+                var finish=form.GetType().GetMethod("Finish",flags);
+                Action<string,RigSnapshot> deliver=(action,value)=>finish.Invoke(form,new object[]{action,value});
+                Check(main.Controls.Find("icomPower",true).Length==1 && button.Text=="Включить IC-7300");
+                deliver("on",radio.Run("on",0,3));
+                deliver("read",radio.Run("read",0,3));
+                Check(!button.Enabled && cat.Sleeping && usb.Suppressed);
+                deliver("read",radio.Run("read"));
+                Check(state.Text.Contains("3,573000") && button.Enabled && button.Text=="Выключить IC-7300");
+                Check(!cat.Sleeping && !usb.Suppressed && !cat.Ready(0,3573000));
+                deliver("off",radio.Run("off"));
+                deliver("read",radio.Run("read"));
+                Check(!button.Enabled && cat.Sleeping && usb.Suppressed);
+                deliver("read",radio.Run("read",0,3));
+                Check(button.Enabled && button.Text=="Включить IC-7300" && usb.Suppressed);
+                Check(!((AutoCqEngine)typeof(MainForm).GetField("engine",flags).GetValue(main)).Armed);
+                Check(String.Join(",",radio.Writes)=="1801,1800");
+            }
+        });
+        run("Local power: LogHX before JTDX, one wake, positive RX proof, one shutdown without changing RF or dial",delegate {
+            Check(LocalPower.Block(false,false,false,false,false,null)=="");
+            var rig=new Fake();
+            var offline=rig.Run("read",0,3);
+            Check(LocalPower.ActionFor(offline)=="on" && !LocalPower.Verified("on",offline));
+            var sent=rig.Run("on",0,3);
+            Check(sent.Result=="on_sent" && LocalPower.ActionFor(sent)=="" && !LocalPower.Verified("on",sent));
+            var rx=rig.Run("read");
+            Check(LocalPower.Verified("on",rx) && LocalPower.ActionFor(rx)=="off");
+            Check(rig.Run("off",0,4,rx.Hertz).Result=="off_sent");
+            Check(!LocalPower.Verified("off",rx) && LocalPower.Verified("off",offline));
+            Check(String.Join(",",rig.Writes)=="1801,1800" && rig.Power=="0051" && rig.Frequency=="0030570300");
+        });
+        run("Local power: block automation, remote access, USB reset, stale JTDX, watchdog and TX",delegate {
+            var idle=new RadioStatus();
+            Check(LocalPower.Block(false,false,false,true,true,idle)=="");
+            Check(LocalPower.Block(true,false,false,true,true,idle)!="");
+            Check(LocalPower.Block(false,true,false,false,false,null)!="");
+            Check(LocalPower.Block(false,false,true,false,false,null)!="");
+            Check(LocalPower.Block(false,false,false,true,false,idle)!="");
+            foreach(var s in new[]{null,new RadioStatus{Watchdog=true},new RadioStatus{TxEnabled=true},new RadioStatus{Transmitting=true}})
+                Check(LocalPower.Block(false,false,false,true,true,s)!="");
+        });
+        run("Local power: fails closed for missing port, stale frequency, TX or cancellation during final RX check",delegate {
+            var rig=new Fake();
+            foreach(int status in new[]{0,1,2,5})
+            {
+                var invalid=rig.Run("read",0,status);
+                Check(LocalPower.ActionFor(invalid)=="" && !LocalPower.Verified("off",invalid));
+                Check(rig.Run("on",0,status).Result!="on_sent");
+            }
+            Check(LocalPower.ActionFor(null)=="" && rig.Run("off",0,4,7074000).Result=="stale");
+            int calls=0;
+            rig.BeforeQuery=body=>{if(body=="1C00" && ++calls==2)rig.Tx="1C0001";};
+            Check(rig.Run("off").Result=="busy");
+            rig.Tx="1C0000";calls=0;
+            rig.BeforeQuery=body=>{if(body=="1C00" && ++calls==2)rig.Dropped=true;};
+            Check(rig.Run("off").Result=="busy" && rig.Run("on",0,3).Result!="on_sent" && rig.Writes.Count==0);
+        });
         run("USB: permission survives restart only for the same station, can be revoked while offline",delegate {
             string dir=Path.Combine(Path.GetTempPath(),"autocq-usb-"+Guid.NewGuid().ToString("N"));
             string file=Path.Combine(dir,"ic7300-usb.txt");

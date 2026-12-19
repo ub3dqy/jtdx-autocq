@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.61 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.62 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -47,6 +47,20 @@ If a frequency, mode or TX period change stops the session, AutoCQ tells you wha
 ![AutoCQ shows a 40 Hz retune in the status message and log](docs/frequency-stop-demo.png)
 
 **«Как пользоваться»** opens the Russian offline guide. The English offline guide is **docs/user-guide.en.html**. **«Обновления»** opens Updates.
+
+### IC-7300 power
+
+The **«Питание IC-7300»** (IC-7300 power) button appears next to Updates in the main window when OmniRig Rig 1 is set to IC-7300, IC-7300-DATA or IC-7300-DATA-FIL1. This works locally without a website account or USB recovery permission.
+
+1. Leave the power supply on and the USB cable connected. Close RS-BA1. Start LogHX and AutoCQ with the same Windows privileges. Check that LogHX uses OmniRig Rig 1.
+2. Open **«Питание IC-7300»**. If the radio display is dark, click **«Включить IC-7300»** (Power on) once. Allow up to 30 seconds for a response. Wait for «IC-7300 на приёме» (Receiving) and check the frequency.
+3. Close the power window. Click **«1. Подготовить»** (Prepare) and open JTDX from LogHX. If JTDX is already running, wait for the CAT indicator to turn green. Check reception before starting automation.
+
+![Power on option when the IC-7300 does not respond](docs/ic7300-power.png)
+
+To **turn the radio off**, stop automation and check that transmission has ended. Open «Питание IC-7300», click **«Выключить IC-7300»** (Power off) and confirm. Check that the display goes dark. Losing contact with OmniRig alone cannot confirm shutdown.
+
+If the radio is already on but does not respond, check the USB cable, COM port, CI-V address 94h, 115200 baud and USB Echo Back ON. Click «Проверить» (Check). Power controls are locked while website access is enabled, automation is active, TX is enabled or USB recovery is in progress.
 
 ### Remote control
 
