@@ -45,7 +45,7 @@ namespace JtdxAutoCq
             sessionInfo.Text="Тревога IC-7300";
             sessionInfo.ForeColor=Color.Salmon;
             status.ForeColor=Color.DarkRed;
-            status.Text="IC-7300 · "+meterHistory.Trip+"   ·   "+(CanResetMeter ?
+            status.Text="IC-7300 · "+meterHistory.Trip+"   ·   "+(UsbBusy ? RecoveryProgress()+" · Откройте «Приборы»." : CanResetMeter ?
                 "Приём подтверждён. Сброс в «Приборах»." : "Проверьте TX на трансивере!");
         }
 
@@ -104,7 +104,7 @@ namespace JtdxAutoCq
         {
             var s=engine.Status;
             if (!meterHistory.LinkLost(now,reportedByJtdx || s!=null && s.Transmitting,s==null ? 0 : (int)s.Frequency)) return false;
-            if (usb!=null) usb.Transmit(now);
+            if (usb!=null) usb.Transmit(now,true);
             LatchStop("Защита IC-7300 · "+meterHistory.Trip+". Автомат выключен. Приём не подтверждён. Проверьте TX на аппарате!");
             return true;
         }

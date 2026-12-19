@@ -47,6 +47,7 @@ namespace JtdxAutoCq
 
         void EnableRemote(RemoteReply pair, int[] bands, int cap)
         {
+            if (UsbBusy) throw new InvalidOperationException("Дождитесь окончания восстановления USB.");
             if (localStandby || powerBusy) throw new InvalidOperationException("Сначала включите IC-7300 в главном окне и дождитесь подтверждения приёма.");
             var link = new RemoteLink(pair,bands,cap);
             if (!RemoteIdle() || !LocalConfigValid(link))

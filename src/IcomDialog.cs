@@ -105,6 +105,9 @@ namespace JtdxAutoCq
                     preview ? "Восстановление USB включено по сохранённому разрешению. Порт COM5." :
                     !on && !hasRights ? "Для сброса USB запустите AutoCQ, LogHX и JTDX от имени администратора Windows." : main.usbNote;
                 control.Text=on ? "Выключить восстановление USB" : "Разрешить восстановление USB";
+                if (!preview && main.UsbBusy)
+                    note.Text=main.RecoveryProgress()+"\r\n"+(main.OfferLocalRecovery() ?
+                        "Если вы у трансивера и сняли TX, откройте «Приборы IC-7300»." : main.RecoveryDetail());
                 control.BackColor=on ? Color.Firebrick : Teal;
                 control.Enabled=!main.usbRunning;
                 level.Enabled=apply.Checked;

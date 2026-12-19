@@ -13,17 +13,41 @@ namespace JtdxAutoCq
         internal RepairStep ActiveStep;
         internal OmniRigChannel RetiredProbe;
         internal long Next, WorkerAt, CloseAt;
-        long seenRx=-1, silentSince=-1;
+        long silentSince=-1, lastSilent=-1;
+        int silentSamples;
+        internal bool WaitingForDesktop;
         internal string Stage="Жду возвращения USB и ответа IC-7300.";
         internal StationRepair(long now,int pid)
-        { Started=now; OriginalPid=Pid=pid; Next=now+3000; }
+        { Started=now; OriginalPid=Pid=pid; Next=now+1000; }
+
+        internal int ProbeDelay(long now)
+        { return now-Started<15000 ? 1000 : UsbRecovery.RetryMs; }
+
+        internal static int Seconds(long now,long due)
+        { return (int)((System.Math.Max(0,due-now)+999)/1000); }
+
+        internal string Countdown(long now)
+        {
+            if (WaitingForDesktop) return "Не трогайте мышь и клавиатуру 2 с.";
+            if (InFlight) return "Идёт проверка…";
+            if (Closing) return "Жду выхода JTDX · до "+Seconds(now,CloseAt+16000)+" с";
+            if (silentSamples>=3 && !Restarted && now<silentSince+4000)
+                return "Проверяю звук · ещё "+Seconds(now,silentSince+4000)+" с";
+            return now<Next ? "Проверка через "+Seconds(now,Next)+" с" : "Проверяю связь…";
+        }
 
         internal static bool Changed(long previous,long current)
         { return previous>0 && current>0 && previous!=current; }
 
         internal RepairStep Decide(long now,int status,bool hardwareRx,bool catReady,AudioLink sound,
-            bool mayRebind,bool standard,bool quiet)
+            bool mayRebind,bool standard,bool quiet,bool desktopIdle=true)
         {
+            WaitingForDesktop=false;
+            if (!hardwareRx || sound!=AudioLink.Silent)
+            {
+                silentSince=lastSilent=-1;
+                silentSamples=0;
+            }
             if (!quiet || status==5)
             {
                 Stage="Приём не подтверждён. Проверьте TX на трансивере.";
@@ -31,26 +55,38 @@ namespace JtdxAutoCq
             }
             if (!hardwareRx)
             {
-                seenRx=silentSince=-1;
-                Stage=UsbRecovery.RetryReason(status)+" Повторю проверку через 4 с.";
-                if (status==3 && !Rebound && !Restarted && now-Started>=8000 && mayRebind)
+                Stage=UsbRecovery.RetryReason(status);
+                if (status==3 && !Rebound && !Restarted && now-Started>=5000 && mayRebind)
                 {
+                    if (!desktopIdle)
+                    {
+                        WaitingForDesktop=true;
+                        Stage="Жду паузы в работе за компьютером, чтобы открыть порт OmniRig.";
+                        return RepairStep.Observe;
+                    }
                     Rebound=true;
                     Stage="Открываю порт OmniRig заново с теми же настройками.";
                     return RepairStep.Bind;
                 }
                 return RepairStep.Observe;
             }
-            if (seenRx<0) seenRx=now;
-            if (sound!=AudioLink.Silent) silentSince=-1;
-            if (sound==AudioLink.Silent && silentSince<0) silentSince=now;
+            if (sound==AudioLink.Silent)
+            {
+                if (silentSince<0) silentSince=now;
+                if (lastSilent<0 || now-lastSilent>2500) silentSamples=0;
+                ++silentSamples;
+                lastSilent=now;
+            }
             if (sound==AudioLink.Missing || sound==AudioLink.Unknown)
             {
                 Stage=sound==AudioLink.Missing ? "Жду вход и выход USB Audio CODEC этого IC-7300." :
                     "Не удалось проверить звуковой сеанс JTDX в Windows.";
                 return RepairStep.Observe;
             }
-            if (sound==AudioLink.Silent && !Restarted && !Closing && now-silentSince>=8000 && now-seenRx>=8000)
+            // Tighten the wait only after repeated hardware RX and silent
+            // audio reads. A sparse pair of samples still needs eight seconds.
+            if (sound==AudioLink.Silent && !Restarted && !Closing &&
+                now-silentSince>=(silentSamples>=3 && standard ? 4000 : 8000))
             {
                 if (!standard || Pid<=0 || Pid!=OriginalPid)
                 {
@@ -88,8 +124,8 @@ namespace JtdxAutoCq
 
         internal void Launched(long now,int pid)
         {
-            Pid=pid; Closing=false; Restarted=true; Next=now+1800;
-            seenRx=silentSince=-1;
+            Pid=pid; Closing=false; Restarted=true; Next=now+1200;
+            silentSince=lastSilent=-1; silentSamples=0;
             Stage="JTDX запущен. Жду новые показания CAT и звука.";
         }
     }

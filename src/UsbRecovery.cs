@@ -18,11 +18,51 @@ namespace JtdxAutoCq
         bool seen, attempted;
         long firstMiss, quietUntil, healthySince = -1;
         long stalledAt=-1, stalledDeadline;
+        // A front-panel observation can expedite one pending repair. It is
+        // never a hardware RX sample, a saved preference or a remote command.
+        internal const int ConfirmationMs=20000;
+        bool linkTrip, localCycle;
+        long confirmedAt=-1;
+        internal long ConfirmationDeadline { get { return confirmedAt+ConfirmationMs; } }
+        internal bool LocalPending(long now)
+        { return AwaitingLink && confirmedAt>=0 && now>=confirmedAt && now<ConfirmationDeadline && now<quietUntil; }
+        internal bool CanConfirm(long now)
+        {
+            return linkTrip && seen && !attempted && !Suppressed && AwaitingLink && !LocalPending(now) &&
+                now>=NextTry && now<quietUntil && !Expired(now);
+        }
+        internal bool ConfirmAtRadio(long now)
+        {
+            if (!CanConfirm(now)) return false;
+            confirmedAt=now;
+            return true;
+        }
+        internal void RevokeConfirmation() { confirmedAt=-1; }
+        internal bool CanRecover(long now,long statusAt)
+        {
+            if (CanCycle(now)) return true;
+            return LocalPending(now) && !Suppressed && !attempted && now>=NextTry &&
+                statusAt>confirmedAt && statusAt<=now && now-statusAt<5000;
+        }
         internal bool Stalled { get { return stalledAt>=0; } }
         internal int QuietSeconds(long now)
         { return (int)(Math.Max(0,quietUntil-now)+999)/1000; }
-        internal void Transmit(long now)
+        internal void Transmit(long now,bool lostLink=false)
         {
+            if (lostLink)
+            {
+                // LinkLost only latches for a new TX after the previous alarm
+                // was acknowledged. A fresh trip following verified recovery
+                // must not inherit the spent reset of the previous incident.
+                if (State=="recovered" && !Suppressed)
+                {
+                    attempted=false;
+                    misses=confirmations=0;
+                }
+                linkTrip=true;
+            }
+            RevokeConfirmation();
+            localCycle=false;
             quietUntil = now+195000;
             healthySince = -1;
         }
@@ -31,7 +71,7 @@ namespace JtdxAutoCq
             return !Suppressed && now>=NextTry && now>=quietUntil && State!="cycling" && State!="checking";
         }
         internal bool CanRebind(long now)
-        { return State=="checking" && !Suppressed && now>=quietUntil && now<VerifyUntil; }
+        { return State=="checking" && !Suppressed && (now>=quietUntil || localCycle) && now<VerifyUntil; }
         internal bool NeedsProof(long now) { return Fault || attempted || now<quietUntil; }
         // A blocked COM call cannot supply the normal three offline samples.
         // Only a previously working session may recover without asking COM.
@@ -49,7 +89,7 @@ namespace JtdxAutoCq
         {
             return Stalled && State=="waiting" && !attempted && now<stalledDeadline &&
                 now-stalledAt>=2000 && rx && statusAt>stalledAt && statusAt<=now &&
-                now-statusAt<5000 && CanCycle(now);
+                now-statusAt<5000 && CanRecover(now,statusAt);
         }
         internal bool Expired(long now) { return Stalled && now>=stalledDeadline; }
         internal void ProbeReturned()
@@ -64,7 +104,7 @@ namespace JtdxAutoCq
         internal void WaitForLink(bool readOnly)
         {
             if (Suppressed || State=="manual" || State=="failed" || State=="cycling" || State=="checking") return;
-            if (readOnly) attempted=true;
+            if (readOnly) { attempted=true; RevokeConfirmation(); }
             stalledAt=-1;
             State="blocked";
             confirmations=misses=0;
@@ -82,7 +122,7 @@ namespace JtdxAutoCq
                 return LinkAction.Wait;
             }
             bool fresh=jtdxRx && statusAt>=0 && statusAt<=now && now-statusAt<5000;
-            return Sample(now,false,false,fresh,false) ? LinkAction.Cycle : LinkAction.Wait;
+            return Sample(now,false,false,fresh,false,statusAt) ? LinkAction.Cycle : LinkAction.Wait;
         }
         internal static string RetryReason(int status)
         {
@@ -104,6 +144,7 @@ namespace JtdxAutoCq
         }
         internal void Sleep()
         {
+            ClearLocal();
             stalledAt=-1;
             Suppressed=true;
             seen=false;
@@ -113,12 +154,21 @@ namespace JtdxAutoCq
         }
         internal void Cancel()
         {
+            ClearLocal();
             stalledAt=-1;
             attempted=true;
             if (Busy || State=="blocked") State="manual";
         }
-        internal void Begin(long now)
+        void ClearLocal()
         {
+            linkTrip=localCycle=false;
+            RevokeConfirmation();
+        }
+        internal void Begin(long now,bool local=false)
+        {
+            localCycle=local && LocalPending(now);
+            linkTrip=false;
+            RevokeConfirmation();
             stalledAt=-1;
             attempted=true;
             NextTry=now+60000;
@@ -134,9 +184,9 @@ namespace JtdxAutoCq
             VerifyUntil=now+45000;
         }
         internal void Fail()
-        { stalledAt=-1; attempted=true; State="failed"; confirmations=0; healthySince=-1; }
+        { ClearLocal(); stalledAt=-1; attempted=true; State="failed"; confirmations=0; healthySince=-1; }
 
-        internal bool Sample(long now, bool cat, bool verifiedRx, bool clear, bool tx)
+        internal bool Sample(long now, bool cat, bool verifiedRx, bool clear, bool tx,long statusAt=-1)
         {
             if (tx) Transmit(now);
             if (State=="cycling" || Stalled) return false;
@@ -149,6 +199,7 @@ namespace JtdxAutoCq
                 {
                     if (State=="checking" && now<VerifyAfter) return false;
                     quietUntil=0;
+                    ClearLocal();
                     Suppressed=false;
                     if (++confirmations>=2 && Fault)
                     {
@@ -172,7 +223,7 @@ namespace JtdxAutoCq
             if (++misses==1) firstMiss=now;
             if (misses<3 || now-firstMiss<8000) return false;
             State=tx ? "blocked" : "waiting";
-            return clear && !tx && CanCycle(now);
+            return clear && !tx && CanRecover(now,statusAt);
         }
     }
 

@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.66 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.67 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -167,6 +167,20 @@ If you tune to another frequency, transmit or enable Split, AutoCQ cancels the s
 4. If CAT stops responding, AutoCQ checks several times, stops automation and requests one port reset. After a loss during TX it waits at least 195 seconds unless RX is confirmed. An active TX indication blocks the reset. If TX sticks, use your independent stop immediately.
 5. To reconnect manually, take control on the [panel](https://ub3dqy.com/en/account/remote/). Stop AutoCQ and verify RX. After STOP take control again. Choose **USB connection → Reconnect USB**. CAT and audio will drop briefly.
 
+**Recover sooner when you are at the IC‑7300**
+
+If the TX/RX light on the radio is red, stop transmission manually straight away. If you cannot stop it, switch the radio off. JTDX can show receive while the transmitter is still keyed.
+
+1. Check that the powered radio itself shows a green TX/RX light and the amplifier is disabled. Click **«Тревога · проверьте TX»** in the main window.
+2. Once AutoCQ starts waiting for USB recovery, click **«Передачу снял вручную — восстановить связь»** at the bottom of the meter window. Confirm that you checked the light in person. Choose No if you are away from the radio or unsure.
+3. Confirmation is valid for 20 seconds for this incident only. AutoCQ requests a fresh JTDX status and checks the connection. A new TX indication cancels confirmation. If the checks cannot finish in time, the original protective pause continues. The meter window shows the current step and countdown. Click **«СТОП»** to cancel further attempts.
+
+![Local confirmation at the radio in the meter window](docs/ic7300-meters-recover.png)
+
+The button requires prior USB recovery permission and an alarm for a lost link during TX. Automation and JTDX transmission must be stopped. It stays hidden while the website control panel is enabled or during an RDP session. Never use it through other remote desktop software. When operating remotely, keep the 195-second pause and use an independent way to stop TX.
+
+AutoCQ checks the port more frequently when USB returns. If the message says it is waiting for the desktop to be idle, leave the mouse and keyboard alone for two seconds. Each incident allows one USB reset. A new dropout during another transmission after confirmed recovery and alarm acknowledgement starts a separate check. Investigate repeated dropouts before transmitting again.
+
 **If OmniRig itself freezes**
 
 If OmniRig fails to respond within 12 seconds, AutoCQ stops the session and requests a fresh receive status from JTDX. If you recently transmitted, the IC‑7300 window shows how much time is left before the port can be reset. To cancel a pending reset, click **«СТОП»** in the main window. Your permission stays in effect for future sessions.
@@ -177,7 +191,7 @@ If the stalled request returns but OmniRig still cannot open the port or supply 
 
 ![OmniRig could not open the port. The post-TX pause has 179 seconds left](docs/ic7300-retry.png)
 
-While the port is busy, AutoCQ keeps checking. If OmniRig reports the radio offline three times in a row, AutoCQ checks the port once more before reconnecting it. After TX without a receive confirmation from the radio, AutoCQ waits at least 195 seconds. A reset requires a fresh receive status from JTDX. AutoCQ allows only one automatic USB reset per incident.
+While the port is busy, AutoCQ keeps checking. If OmniRig reports the radio offline three times in a row, AutoCQ checks the port once more before reconnecting it. Without receive confirmation after TX, AutoCQ waits at least 195 seconds. A reset requires a fresh receive status from JTDX. AutoCQ allows only one automatic USB reset per incident.
 
 If the OmniRig request itself stays frozen, AutoCQ can request the reset after the pause with a fresh JTDX receive status. If the status is missing for another 45 seconds, AutoCQ cancels the reset and continues checking the connection. When there was no recent TX, those 45 seconds start when AutoCQ detects the freeze.
 
@@ -186,7 +200,7 @@ If audio is back but JTDX CAT is still offline during USB recovery, AutoCQ can t
 **After reconnecting**, leave automation off. Follow the steps in «IC-7300 · USB и запуск JTDX» or the AutoCQ log. Your saved USB recovery permission covers the following steps.
 
 1. AutoCQ identifies the returning IC‑7300. If OmniRig responds but the radio does not, AutoCQ may apply the current Rig 1 settings once. The OmniRig window may briefly appear. This requires Rig 2 to be disabled and RTS and DTR to be unused for keying.
-2. Once the IC‑7300 confirms receive, AutoCQ checks both USB Audio CODEC endpoints and the JTDX recording session. It tries to dismiss a SoundInput error with just an OK button. If audio stays closed for eight seconds, AutoCQ can close the prepared JTDX normally and restart it once. LogHX stays open. Multiple instances, special launch options or a dialog requiring your input may need attention.
+2. Once the IC‑7300 confirms receive, AutoCQ checks both USB Audio CODEC endpoints and the JTDX recording session. It tries to dismiss a SoundInput error with just an OK button. If repeated checks confirm RX and the audio input stays closed for 4–8 seconds, AutoCQ can close the prepared JTDX normally and restart it once. LogHX stays open. Multiple instances, special launch options or a dialog requiring your input may need attention.
 3. Wait for **«USB, OmniRig и звук JTDX работают»**. AutoCQ checks radio receive, JTDX CAT, matching frequencies and active audio input twice. Check for new decodes and verify Pwr. If protection tripped, fix the cause and reset the alarm in the meters. Start automation manually.
 
 ![Automation remains off after JTDX restarts](docs/ic7300-recovery.png)

@@ -58,10 +58,15 @@ namespace JtdxAutoCq
             readonly MeterHistory history;
             readonly MeterDisplay display;
             readonly Button clear=new Button();
+            readonly Panel recovery=new Panel();
+            readonly Label stage=new Label(), countdown=new Label();
+            readonly Button restore=new Button();
+            readonly bool previewRecovery;
 
             internal MeterDialog(MainForm owner,string state)
             {
                 main=owner;
+                previewRecovery=owner.demo && state=="recover";
                 history=owner.demo ? new MeterHistory { Guarding=true } : owner.meterHistory;
                 Text="Приборы IC-7300   ·   AutoCQ   /   UB3DQY"+(owner.demo ? "   [ДЕМО]" : "");
                 Icon=owner.Icon;
@@ -76,6 +81,26 @@ namespace JtdxAutoCq
                 display.SetBounds(0,0,740,452);
                 display.Anchor=AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom;
                 Controls.Add(display);
+                recovery.SetBounds(0,356,740,96);
+                recovery.Anchor=AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+                recovery.BackColor=Color.FromArgb(11,31,46);
+                Controls.Add(recovery);
+                stage.SetBounds(17,2,706,37);
+                stage.TextAlign=ContentAlignment.MiddleLeft;
+                countdown.SetBounds(17,43,706,42);
+                countdown.TextAlign=ContentAlignment.MiddleLeft;
+                countdown.ForeColor=Color.FromArgb(255,215,132);
+                foreach (var label in new[] { stage,countdown })
+                {
+                    label.Anchor=AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+                    recovery.Controls.Add(label);
+                }
+                restore.Text="Передачу снял вручную — восстановить связь";
+                restore.SetBounds(357,42,366,43);
+                restore.Anchor=AnchorStyles.Right | AnchorStyles.Top;
+                StyleButton(restore,Color.FromArgb(15,91,91),Color.White,Color.FromArgb(80,202,198));
+                restore.Click+=delegate { if (!main.demo) main.Guard(()=>main.ConfirmLocalRecovery(this)); };
+                recovery.Controls.Add(restore);
                 var pin=new CheckBox { Text="Поверх окон" };
                 pin.SetBounds(20,461,131,32);
                 pin.Anchor=AnchorStyles.Bottom | AnchorStyles.Left;
@@ -110,6 +135,18 @@ namespace JtdxAutoCq
                 clear.Text=history.Locked ? "Сбросить защиту" : "Снять отметку";
                 clear.Enabled=history.Locked ? (main.demo ? history.Live!=null && !history.Live.Tx : main.CanResetMeter) : history.CanAcknowledge;
                 if (!main.demo) display.Reason=main.meterReason;
+                bool active=previewRecovery || !main.demo && main.UsbBusy;
+                recovery.Visible=active;
+                display.Height=active ? recovery.Top : recovery.Bottom;
+                if (active)
+                {
+                    bool offer=previewRecovery || main.OfferLocalRecovery();
+                    restore.Visible=offer;
+                    countdown.Width=(offer ? restore.Left : stage.Right)-countdown.Left;
+                    countdown.Text=previewRecovery ? "Пауза после TX · ещё 164 с" : main.RecoveryProgress();
+                    stage.Text=offer ? "Только у трансивера. Убедитесь, что TX/RX горит зелёным и усилитель отключён." :
+                        main.RecoveryDetail();
+                }
                 display.Invalidate();
             }
 
@@ -120,7 +157,7 @@ namespace JtdxAutoCq
                     Po=114,Swr=22,Alc=0,Comp=0,Vd=150,Id=108 };
                 history.Accept(tx,0,0,t);
                 if (state=="tx") return;
-                if (state=="usb")
+                if (state=="usb" || previewRecovery)
                 {
                     history.LinkLost(1000,true,tx.Hertz);
                     return;

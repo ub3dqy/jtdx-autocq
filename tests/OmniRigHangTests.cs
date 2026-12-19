@@ -18,6 +18,72 @@ static class OmniRigHangTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("A local RX confirmation needs a new, fresh JTDX status and never authorizes a remote reset",delegate {
+            var p=Online();
+            p.Transmit(1000);
+            p.WaitForLink(false);
+            Check(!p.ConfirmAtRadio(2000)); // ordinary TX without a link-loss alarm
+            p.Transmit(3000,true);
+            foreach(long t in new long[]{4000,8000,12000})
+                Check(p.Returning(t,3,false,true,t-1)==LinkAction.Wait);
+            Check(p.ConfirmAtRadio(13000) && !p.ConfirmAtRadio(13001));
+            Check(!p.CanCycle(15000) && !p.CanRebind(15000) && p.QuietSeconds(15000)==183);
+            Check(p.Returning(15000,3,false,true,13000)==LinkAction.Wait);
+            Check(p.Returning(16000,3,false,true,16001)==LinkAction.Wait);
+            Check(p.Returning(17000,3,false,false,16900)==LinkAction.Wait);
+            Check(p.Returning(19001,3,false,true,14001)==LinkAction.Wait);
+            Check(p.Returning(20000,3,false,true,19950)==LinkAction.Cycle);
+            p.Begin(20001,true);
+            Check(p.Busy && !p.LocalPending(20002) && !p.ConfirmAtRadio(20002));
+            p.Checking(20003);
+            Check(p.CanRebind(25500) && !p.CanCycle(25500));
+            p.Transmit(26000);
+            Check(!p.CanRebind(26010) && p.QuietSeconds(26010)==195);
+        });
+        run("A stalled read after TX can only use fresh local confirmation once",delegate {
+            var p=Online();
+            p.Transmit(100,true);
+            Check(!p.CanConfirm(101) && p.WaitForStalledRig(12100));
+            Check(p.ConfirmAtRadio(12500));
+            Check(!p.FreshRx(13000,12999,true) && !p.FreshRx(15000,12500,true));
+            Check(!p.FreshRx(15000,14999,false) && p.FreshRx(15000,14999,true));
+            Check(!p.FreshRx(32500,32499,true) && !p.CanCycle(32500));
+            Check(p.ConfirmAtRadio(34000));
+            p.Cancel();
+            Check(!p.FreshRx(35000,34999,true) && !p.CanConfirm(35000) && !p.CanRecover(35000,34999));
+        });
+        run("New TX, loss of eligibility, standby and observation-only mode revoke early port recovery",delegate {
+            foreach (var action in new Action<UsbRecovery>[] {
+                u=>u.Transmit(16500),u=>u.RevokeConfirmation(),u=>u.Sleep(),u=>u.Fail(),
+                u=>u.WaitForLink(true),u=>u.Returning(16500,5,false,true,16499) })
+            {
+                var p=Online(); p.Transmit(100,true); p.WaitForLink(false);
+                Check(p.ConfirmAtRadio(16000));
+                action(p);
+                Check(!p.LocalPending(17000) && !p.CanRecover(17000,16999));
+            }
+        });
+        run("A new Tune dropout after verified recovery gets a new attempt even before a full minute of uninterrupted RX",delegate {
+            var p=Online();
+            p.Begin(0); p.Checking(1); p.VerifyUntil=110001; // main form's repair window
+            p.Sample(48000,true,true,true,false);
+            p.Sample(50000,true,true,true,false);
+            Check(p.State=="recovered");
+            for(int t=54000;t<110000;t+=4000) p.Sample(t,true,true,true,false);
+            // Dial changes and Tune interrupt the good-RX timer before the
+            // next proof at 60 seconds. A new loss latches a new alarm.
+            p.Sample(111000,true,false,true,false);
+            p.Transmit(119000);
+            p.Transmit(120000,true);
+            p.WaitForLink(false);
+            for(long t=124000;t<315000;t+=4000)
+                Check(p.Returning(t,3,false,true,t-50)==LinkAction.Wait);
+            Check(p.Returning(315000,3,false,true,314900)==LinkAction.Cycle);
+            p.Begin(315001); p.Checking(315010);
+            p.Transmit(315200,true);
+            Check(!p.ConfirmAtRadio(316000) && !p.WaitForStalledRig(316000));
+            Check(p.Returning(530000,3,false,true,529800)==LinkAction.Wait);
+        });
         run("OmniRig: late COM return and a busy port during the 195 s pause keep the same recovery alive",delegate {
             var p=Online();
             p.Transmit(1210);

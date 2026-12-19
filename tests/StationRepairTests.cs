@@ -11,6 +11,58 @@ static class StationRepairTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("Local recovery: a simulated USB return, OmniRig rebind and silent JTDX restart still require two RX checks",delegate {
+            var p=new UsbRecovery();
+            p.Sample(0,true,true,true,false);
+            p.Transmit(1000,true);
+            foreach (long at in new long[]{2000,6000,10000})
+                Check(!p.Sample(at,false,false,true,false));
+            const long confirmed=11000;
+            Check(p.ConfirmAtRadio(confirmed) && p.ConfirmationDeadline==31000);
+            Check(p.Returning(12000,3,false,true,11800)==LinkAction.Cycle);
+            p.Begin(12050,true); p.Checking(12100);
+            var t=new StationRepair(12100,7);
+            Check(t.Decide(13200,0,false,false,AudioLink.Missing,false,false,true)==RepairStep.Observe);
+            Check(t.Decide(17600,3,false,false,AudioLink.Unknown,p.CanRebind(17600),false,true)==RepairStep.Bind);
+            foreach(long at in new long[]{19000,20200,21400,22600})
+                Check(t.Decide(at,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+            Check(t.Decide(23800,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Close);
+            Check(t.AfterClose(24500,true,true)==RepairStep.Launch);
+            t.Launched(24700,11);
+            Check(t.Decide(26300,4,true,false,AudioLink.Active,true,true,true)==RepairStep.Observe);
+            foreach(long at in new long[]{28200,29800})
+            {
+                var step=t.Decide(at,4,true,true,AudioLink.Active,true,true,true);
+                Check(step==RepairStep.Verify);
+                p.Sample(at,true,step==RepairStep.Verify,true,false);
+                Check((at==29800)==(p.State=="recovered"));
+            }
+            Check(!p.CanCycle(29800) && !p.LocalPending(29800));
+        });
+        run("Fast port checks still require an idle desktop and exactly one rebind, then slow down",delegate {
+            var t=new StationRepair(0,7);
+            Check(t.Next==1000 && t.ProbeDelay(12000)==1000 && t.ProbeDelay(15000)==4000);
+            Check(t.Decide(4900,3,false,false,AudioLink.Unknown,true,true,true)==RepairStep.Observe);
+            Check(t.Decide(5100,3,false,false,AudioLink.Unknown,true,true,true,false)==RepairStep.Observe);
+            Check(t.WaitingForDesktop && !t.Rebound && t.Countdown(5200).Contains("2 с"));
+            Check(t.Decide(7600,3,false,false,AudioLink.Unknown,true,true,true,true)==RepairStep.Bind);
+            Check(!t.WaitingForDesktop && t.Rebound);
+            Check(t.Decide(9000,3,false,false,AudioLink.Unknown,true,true,true)==RepairStep.Observe);
+        });
+        run("Repeated RX and silent audio expedite one JTDX restart, a missing device restarts the wait",delegate {
+            var t=new StationRepair(0,7);
+            foreach(int n in new[]{6000,7100,8200,9300})
+                Check(t.Decide(n,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+            Check(t.Countdown(9300).Contains("1 с"));
+            Check(t.Decide(10000,4,true,true,AudioLink.Missing,true,true,true)==RepairStep.Observe);
+            foreach(int n in new[]{11000,12200,13400,14800})
+                Check(t.Decide(n,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+            Check(t.Decide(15100,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Close);
+            Check(t.AfterClose(15400,true,true)==RepairStep.Launch);
+            t.Launched(15500,8);
+            Check(t.Decide(16800,4,true,true,AudioLink.Active,true,true,true)==RepairStep.Verify);
+            Check(t.Decide(25000,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+        });
         run("USB dropout: offline OmniRig, lost SoundInput, clean relaunch, two matching hardware and audio replies",delegate {
             var p=new UsbRecovery();
             p.Sample(0,true,true,true,false);

@@ -81,7 +81,8 @@ static class CatRecoveryTests
                 usb.VerifyUntil=1;
                 fill("Status",2); fill("Radio",null);
                 sample(AudioLink.Unknown);
-                Check(usb.State=="checking" && usb.VerifyUntil>=110000 && task.Next>=4000);
+                Check(usb.State=="checking" && usb.VerifyUntil>=110000 &&
+                    task.Next==usb.VerifyUntil-110000+1000); // rapid poll while USB returns
                 fill("Status",4); fill("Radio",rig);
                 sample(AudioLink.Active); expect(false); // old JTDX status
                 set("usbLastStatus",DateTime.UtcNow);
