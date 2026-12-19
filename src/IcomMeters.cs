@@ -106,10 +106,77 @@ namespace JtdxAutoCq
         { return raw<0 ? "—" : raw>0 && Power(raw)<1 ? "<1 %" : Power(raw).ToString("0",Ru)+" %"; }
     }
 
+    public sealed class MeterLimits
+    {
+        public bool StopTx=true;
+        public int SwrTenths=20, LowPo=0, DelayMs=2000;
+        internal double Swr { get { return SwrTenths/10.0; } }
+
+        internal static MeterLimits Validated(MeterLimits value)
+        {
+            if (value==null || value.SwrTenths<11 || value.SwrTenths>30 || value.LowPo<0 ||
+                value.LowPo>99 || value.DelayMs<1000 || value.DelayMs>4000 || value.DelayMs%100!=0)
+                return new MeterLimits();
+            return value;
+        }
+
+        internal bool High(int raw) { return raw>=0 && IcomMeters.Ratio(raw)>=Swr; }
+        internal bool Low(int raw) { return raw>=0 && IcomMeters.Power(raw)<=LowPo; }
+        internal string Summary()
+        {
+            return "КСВ ≥ "+Swr.ToString("0.0",IcomMeters.Ru)+"   ·   Po ≤ "+LowPo+" % в течение "+
+                (DelayMs/1000.0).ToString("0.#",IcomMeters.Ru)+" с";
+        }
+    }
+
     internal sealed class MeterHistory
     {
         internal const int StaleMs=3000;
-        internal const int ZeroMs=2000;
+        internal MeterLimits Limits=new MeterLimits();
+        internal DateTime SampleUtc;
+        internal string Trip="";
+        internal bool Locked { get { return !String.IsNullOrEmpty(Trip); } }
+        internal bool Guarding;
+        long tripAt=-1, nextHalt;
+        int tripHertz;
+        internal bool FreshRx(long now)
+        { return Live!=null && !Live.Tx && Last>tripAt && now>=Last && now-Last<StaleMs; }
+
+        internal bool TripIfNeeded(long now)
+        {
+            if (Locked || !Guarding || !Limits.StopTx || Live==null || !Live.Tx ||
+                active=="" || now<Last || now-Last>=StaleMs) return false;
+            Trip=Alert;
+            tripAt=now;
+            tripHertz=Live.Hertz;
+            nextHalt=now+750;
+            return true;
+        }
+
+        // Only a new hardware RX sample ends the emergency CAT fallback.
+        // Never replay a CAT command after a restart or a long outage.
+        internal int EmergencyFrequency(long now)
+        {
+            return Locked && tripAt>=0 && now-tripAt>=900 && now-tripAt<8000 &&
+                Live!=null && Live.Tx && now-Last<StaleMs ? tripHertz : 0;
+        }
+
+        internal bool RetryHalt(long now,bool jtdxActive)
+        {
+            if (!Locked || now<nextHalt || !jtdxActive &&
+                (FreshRx(now) || tripAt<0 || now-tripAt>5000)) return false;
+            nextHalt=now+(tripAt>=0 && now-tripAt<5000 ? 750 : 2500);
+            return true;
+        }
+
+        internal bool CanReset(long now,bool jtdxIdle) { return Locked && FreshRx(now) && jtdxIdle; }
+        internal void ResetTrip()
+        {
+            Trip=Alert="";
+            tripAt=-1;
+            tripHertz=0;
+        }
+
         internal MeterFrame Live;
         internal long Last=-1;
         internal int Peak=-1, Worst=-1, TxHz;
@@ -117,7 +184,8 @@ namespace JtdxAutoCq
         internal string Alert="";
         long zeroSince=-1;
         string active="";
-        internal bool CanAcknowledge { get { return active=="" && Alert!=""; } }
+        internal bool CanAcknowledge { get { return !Locked && active=="" && Alert!=""; } }
+        internal void InterruptLowPower() { zeroSince=-1; }
 
         internal bool Expire(long now)
         {
@@ -129,13 +197,14 @@ namespace JtdxAutoCq
         internal void Disconnect()
         {
             Live=null;
+            tripHertz=0;
             zeroSince=-1;
             active="";
         }
 
         internal void Acknowledge()
         {
-            if (active=="") Alert="";
+            if (CanAcknowledge) Alert="";
         }
 
         // Use the time of the request, never the time a delayed callback arrived.
@@ -147,18 +216,21 @@ namespace JtdxAutoCq
             if (!continued) { active=""; zeroSince=-1; }
             Live=f;
             Last=sample;
-            if (!f.Tx) return "";
+            SampleUtc=utc;
+            if (!f.Tx) { tripHertz=0; return ""; }
             if (!continued) { Peak=Worst=-1; TxTime=utc; TxHz=f.Hertz; }
             Peak=Math.Max(Peak,f.Po);
             if (f.Po>0) Worst=Math.Max(Worst,f.Swr);
-            if (f.Po!=0 || (f.Mode!="USB-D" && f.Mode!="LSB-D")) zeroSince=-1;
+            if (!Limits.Low(f.Po) || (f.Mode!="USB-D" && f.Mode!="LSB-D")) zeroSince=-1;
             else if (zeroSince<0) zeroSince=sample;
             string previous=active;
-            active=f.Po>0 && f.Swr>=80 ? "swr" :
-                zeroSince>=0 && sample-zeroSince>=ZeroMs ? "zero" : "";
+            active=f.Po>0 && Limits.High(f.Swr) ? "swr" :
+                zeroSince>=0 && sample-zeroSince>=Limits.DelayMs ? "low" : "";
             if (active=="" || active==previous) return "";
             Alert=utc.ToString("HH:mm:ss",CultureInfo.InvariantCulture)+" UTC   "+
-                (active=="swr" ? "Высокий КСВ   "+IcomMeters.RatioText(f.Swr) : "Передача без мощности   ·   Po 0 %");
+                (active=="swr" ? "КСВ "+IcomMeters.RatioText(f.Swr)+"   ≥   "+Limits.Swr.ToString("0.0",IcomMeters.Ru) :
+                "Po "+IcomMeters.PowerText(f.Po)+"   ≤   "+Limits.LowPo+" %   ·   "+
+                (Limits.DelayMs/1000.0).ToString("0.#",IcomMeters.Ru)+" с");
             return Alert;
         }
     }

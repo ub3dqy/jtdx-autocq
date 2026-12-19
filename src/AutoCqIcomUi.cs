@@ -342,7 +342,7 @@ namespace JtdxAutoCq
             nextUsbCheck=0;
         }
 
-        void StopForUsb(string reason)
+        void StopForRadioFault(string reason)
         {
             if (remote!=null && (remote.Owned || remotePending!=null)) EndRemoteRun(reason,true);
             else
@@ -365,7 +365,7 @@ namespace JtdxAutoCq
             remoteRig=new RigSnapshot();
             if (cat!=null) cat.Invalidate();
             catConfirmed=false;
-            StopForUsb("OmniRig не отвечает 12 секунд. Автомат остановлен.");
+            StopForRadioFault("OmniRig не отвечает 12 секунд. Автомат остановлен.");
             if (!p.WaitForStalledRig(now))
             {
                 p.Fail();
@@ -536,7 +536,7 @@ namespace JtdxAutoCq
                         if (p.State=="waiting" || p.State=="blocked")
                         {
                             if (engine.Armed || startingWithHistory || remote!=null && remote.Owned)
-                                StopForUsb("Нет ответа IC-7300. Автомат остановлен.");
+                                StopForRadioFault("Нет ответа IC-7300. Автомат остановлен.");
                             IcomReport("IC-7300 не отвечает. Перед сбросом USB проверяю состояние передачи.");
                         }
                     }

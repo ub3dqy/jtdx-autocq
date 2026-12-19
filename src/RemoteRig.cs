@@ -282,15 +282,18 @@ namespace JtdxAutoCq
         { if (number == 1 && Hex(cmd) == expected) received = Hex(reply); }
 
         string Query(string body, int replySize)
-        { return Transfer(body,replySize,false); }
+        { return Transfer(body,replySize,Access.Control); }
 
         string MeterQuery(string body, int replySize)
-        { return Transfer(body,replySize,true); }
+        { return Transfer(body,replySize,Access.Meter); }
 
-        string Transfer(string body, int replySize, bool meter)
+        enum Access { Control, Meter, EmergencyReceive }
+        string Transfer(string body, int replySize, Access access)
         {
-            // Only these exact read requests may bypass the receive-only guard.
-            if (meter && !IcomMeters.Allowed(body,replySize)) throw new InvalidOperationException();
+            // TX permits exact reads and a single, separately gated RX command.
+            if (access==Access.Meter && !IcomMeters.Allowed(body,replySize) ||
+                access==Access.EmergencyReceive && (body!="1C0000" || replySize!=1))
+                throw new InvalidOperationException();
             expected = Icom7300.Frame(body);
             byte[] bytes = new byte[expected.Length / 2];
             for (int i=0; i<bytes.Length; ++i) bytes[i] = Convert.ToByte(expected.Substring(2*i,2),16);
@@ -298,12 +301,12 @@ namespace JtdxAutoCq
             // CI-V USB Echo Back ON. For power commands only the echo is expected.
             int size = bytes.Length + (replySize == 0 ? 0 : replySize + 5);
             if (!valid() || (body == "1801" ? (int)rig.Status != 3 :
-                ((int)rig.Status != 4 || (!meter && (int)rig.Tx != 0x200000)))) throw new InvalidOperationException();
+                ((int)rig.Status != 4 || (access==Access.Control && (int)rig.Tx != 0x200000)))) throw new InvalidOperationException();
             // Either COM getter above can return after STOP or a USB reset.
             if (!valid()) throw new OperationCanceledException();
             rig.SendCustomCommand(bytes,size,"");
             var clock = Stopwatch.StartNew();
-            while (received == null && clock.ElapsedMilliseconds < 1200 && (!meter || valid()))
+            while (received == null && clock.ElapsedMilliseconds < 1200 && (access==Access.Control || valid()))
             { Application.DoEvents(); Thread.Sleep(8); }
             if (replySize == 0) return "";
             if (received == null) throw new TimeoutException();
@@ -316,8 +319,22 @@ namespace JtdxAutoCq
                 ()=>Icom7300.Run((int)rig.Status,action,value,hz,cap,Query,permitted));
         }
 
-        internal MeterFrame ReadMeters(Func<bool> permitted,bool details)
-        { return WithRig<MeterFrame>(permitted,null,()=>IcomMeters.Read(MeterQuery,details)); }
+        internal MeterFrame ReadMeters(Func<bool> permitted,bool details,int emergencyHz)
+        {
+            return WithRig<MeterFrame>(permitted,null,delegate {
+                var f=IcomMeters.Read(MeterQuery,details && emergencyHz==0);
+                if (f!=null && f.Tx && emergencyHz>0 && f.Hertz==emergencyHz && permitted())
+                    EmergencyReceive(emergencyHz);
+                return f; // Pre-command TX. Only a later poll can confirm RX.
+            });
+        }
+
+        void EmergencyReceive(int hz)
+        {
+            if (hz>0 && valid() && Icom7300.ReadFrequency(MeterQuery)==hz &&
+                MeterQuery("1C00",3)=="1C0001" && valid())
+                Transfer("1C0000",1,Access.EmergencyReceive);
+        }
 
         T WithRig<T>(Func<bool> permitted,T unavailable,Func<T> operation)
         {

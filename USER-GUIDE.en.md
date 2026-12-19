@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.63 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.64 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -75,15 +75,31 @@ Start in receive and compare the frequency, mode and filter with the radio. A gr
 
 The S-meter appears on receive. ALC and compression appear on transmit. The right side shows voltage (Vd) and current (Id). When CAT is slow, AutoCQ temporarily skips the extra meters. **«Последний TX»** (Last TX) keeps the time, frequency and highest sampled Po and SWR from the last transmission.
 
-An **SWR reading of 2.0 or above** triggers a red warning immediately. In USB-D and LSB-D, the panel also warns if the radio is transmitting and Po stays at zero for at least two seconds. AutoCQ logs the event and keeps the warning visible on receive. Once the condition clears, click **«Снять отметку»** (Acknowledge).
+### IC-7300 transmit protection
 
-![High SWR warning still visible on receive](docs/ic7300-meters-rx.png)
+Protection is on by default when JTDX uses the IC-7300 through OmniRig Rig 1. Keep AutoCQ running. You can close the meter window. Protection covers FT8 and FT4, including calls made manually in JTDX, monitoring, award and expedition searches and sessions started from the website.
 
-If three seconds pass without fresh readings, the meters go blank. Check the power supply, USB and OmniRig. Loss of readings cannot confirm that TX has ended.
+To change the limits, stop automation and wait for receive. Open **«Приборы IC-7300» → «Настройки защиты»** (Meters → Protection settings) or **«Журнал и дипломы → IC-7300 · Защита передачи»**. Set your limits and click **«Сохранить»** (Save). Your choices survive restarts.
 
-![Missing readings with the last transmission peaks retained](docs/ic7300-meters-lost.png)
+![Default AutoCQ transmit protection settings](docs/ic7300-protection.png)
 
-Polling runs only while the panel is open. It reads through OmniRig and may miss brief spikes. It cannot stop transmission. Keep an independent way to stop TX when operating remotely. The scales use the [Icom CI-V table](https://icomuk.co.uk/files/icom/PDF/advancedManuals/IC-7300_ENG_FM_12.pdf#page=161) and [Hamlib data](https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/ic7300.c).
+- Set **SWR** from 1.1 to 3.0. The first reading at or above the limit triggers a stop. The default is 2.0.
+- Set **output Po** from 0 to 99% of the output meter scale. Zero detects a complete loss of output. A setting of 5% detects output of 5% or less. Choose a value below your normal Po reading on that band.
+- The **delay** of 1 to 4 seconds applies only to low Po in USB-D or LSB-D. The default is 2 seconds. The timer resets when output recovers, the radio returns to receive or measurements are interrupted.
+
+Clear **«Останавливать передачу JTDX и выключать автомат»** for warnings only while the meter window is open.
+
+When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs the reason. If the IC-7300 is still transmitting on the same frequency, AutoCQ retries the stop and attempts to return the radio to receive over CI-V. Check that the radio has actually stopped transmitting.
+
+![Start locked after an SWR trip](docs/ic7300-meters-rx.png)
+
+After fixing the problem, open the meters and click **«Сбросить защиту»** (Reset protection). This button becomes available when the radio confirms receive and JTDX has stopped TX. The lock survives a restart. Start automation again manually.
+
+The meters go blank after three seconds without fresh readings. A missing reply does not count as zero output. Check USB and CAT. If RX is unconfirmed, check the TX indicator on the radio.
+
+![No fresh IC-7300 readings](docs/ic7300-meters-lost.png)
+
+Polling can miss brief spikes. If USB fails, a stop command may never reach the radio. Keep an independent way to stop TX when operating remotely. The scales use the [Icom CI-V table](https://icomuk.co.uk/files/icom/PDF/advancedManuals/IC-7300_ENG_FM_12.pdf#page=161) and [Hamlib data](https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/ic7300.c).
 
 ### Remote control
 

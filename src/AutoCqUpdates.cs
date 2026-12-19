@@ -24,6 +24,8 @@ namespace JtdxAutoCq
         public ExpeditionOptions ExpeditionSearch = new ExpeditionOptions();
         public ListeningOptions Listening = new ListeningOptions();
         public OperatingSession LastSession;
+        public MeterLimits IcomProtection = new MeterLimits();
+        public string IcomTrip = "";
     }
     public sealed class AppPreferencesStore
     {
@@ -40,6 +42,7 @@ namespace JtdxAutoCq
                     if (preferences.Awards == null) preferences.Awards = new AwardCatalog();
                     preferences.ExpeditionSearch = (preferences.ExpeditionSearch ?? new ExpeditionOptions()).Copy();
                     if (preferences.Listening == null) preferences.Listening = new ListeningOptions();
+                    preferences.IcomProtection=MeterLimits.Validated(preferences.IcomProtection);
                     preferences.Awards.NormalizeBuiltInPrograms();
                     return preferences;
                 }

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.63 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.64 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -43,11 +43,22 @@
 </ul>
 <p><img loading="lazy" src="ic7300-meters.png" alt="IC-7300 meters during a transmission on 80 m"></p>
 <p>The S-meter appears on receive. ALC and compression appear on transmit. The right side shows voltage (Vd) and current (Id). When CAT is slow, AutoCQ temporarily skips the extra meters. <strong>«Последний TX»</strong> (Last TX) keeps the time, frequency and highest sampled Po and SWR from the last transmission.</p>
-<p>An <strong>SWR reading of 2.0 or above</strong> triggers a red warning immediately. In USB-D and LSB-D, the panel also warns if the radio is transmitting and Po stays at zero for at least two seconds. AutoCQ logs the event and keeps the warning visible on receive. Once the condition clears, click <strong>«Снять отметку»</strong> (Acknowledge).</p>
-<p><img loading="lazy" src="ic7300-meters-rx.png" alt="High SWR warning still visible on receive"></p>
-<p>If three seconds pass without fresh readings, the meters go blank. Check the power supply, USB and OmniRig. Loss of readings cannot confirm that TX has ended.</p>
-<p><img loading="lazy" src="ic7300-meters-lost.png" alt="Missing readings with the last transmission peaks retained"></p>
-<p>Polling runs only while the panel is open. It reads through OmniRig and may miss brief spikes. It cannot stop transmission. Keep an independent way to stop TX when operating remotely. The scales use the <a href="https://icomuk.co.uk/files/icom/PDF/advancedManuals/IC-7300_ENG_FM_12.pdf#page=161">Icom CI-V table</a> and <a href="https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/ic7300.c">Hamlib data</a>.</p>
+<h3 id="ic7300-protection">IC-7300 transmit protection</h3>
+<p>Protection is on by default when JTDX uses the IC-7300 through OmniRig Rig 1. Keep AutoCQ running. You can close the meter window. Protection covers FT8 and FT4, including calls made manually in JTDX, monitoring, award and expedition searches and sessions started from the website.</p>
+<p>To change the limits, stop automation and wait for receive. Open <strong>«Приборы IC-7300» → «Настройки защиты»</strong> (Meters → Protection settings) or <strong>«Журнал и дипломы → IC-7300 · Защита передачи»</strong>. Set your limits and click <strong>«Сохранить»</strong> (Save). Your choices survive restarts.</p>
+<p><img loading="lazy" src="ic7300-protection.png" alt="Default AutoCQ transmit protection settings"></p>
+<ul>
+<li>Set <strong>SWR</strong> from 1.1 to 3.0. The first reading at or above the limit triggers a stop. The default is 2.0.</li>
+<li>Set <strong>output Po</strong> from 0 to 99% of the output meter scale. Zero detects a complete loss of output. A setting of 5% detects output of 5% or less. Choose a value below your normal Po reading on that band.</li>
+<li>The <strong>delay</strong> of 1 to 4 seconds applies only to low Po in USB-D or LSB-D. The default is 2 seconds. The timer resets when output recovers, the radio returns to receive or measurements are interrupted.</li>
+</ul>
+<p>Clear <strong>«Останавливать передачу JTDX и выключать автомат»</strong> for warnings only while the meter window is open.</p>
+<p>When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs the reason. If the IC-7300 is still transmitting on the same frequency, AutoCQ retries the stop and attempts to return the radio to receive over CI-V. Check that the radio has actually stopped transmitting.</p>
+<p><img loading="lazy" src="ic7300-meters-rx.png" alt="Start locked after an SWR trip"></p>
+<p>After fixing the problem, open the meters and click <strong>«Сбросить защиту»</strong> (Reset protection). This button becomes available when the radio confirms receive and JTDX has stopped TX. The lock survives a restart. Start automation again manually.</p>
+<p>The meters go blank after three seconds without fresh readings. A missing reply does not count as zero output. Check USB and CAT. If RX is unconfirmed, check the TX indicator on the radio.</p>
+<p><img loading="lazy" src="ic7300-meters-lost.png" alt="No fresh IC-7300 readings"></p>
+<p>Polling can miss brief spikes. If USB fails, a stop command may never reach the radio. Keep an independent way to stop TX when operating remotely. The scales use the <a href="https://icomuk.co.uk/files/icom/PDF/advancedManuals/IC-7300_ENG_FM_12.pdf#page=161">Icom CI-V table</a> and <a href="https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/ic7300.c">Hamlib data</a>.</p>
 <h3 id="remote">Remote control</h3>
 <p><a href="https://ub3dqy.com/en/account/remote/">IC‑7300 station panel</a></p>
 <p>Leave the station PC and power supply on. Connect the IC‑7300 over USB and disconnect the amplifier. Keep LogHX, JTDX and AutoCQ on the station PC. To listen, open <a href="https://ub3dqy.com/en/account/remote/audio/station/">At the radio</a> on the station PC and enter the separate audio code in the panel's listening section.</p>

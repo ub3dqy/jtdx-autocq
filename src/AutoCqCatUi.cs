@@ -12,8 +12,14 @@ namespace JtdxAutoCq
         void SelectCatProfile()
         {
             cat = null;
+            meterProfile=false;
             catConfirmed = catLimitLogged = false;
             if (demo) return;
+            if (meterButton!=null)
+            {
+                try { meterProfile=JtdxOutputRig(); }
+                catch (Exception) { }
+            }
             if (remote != null || usb != null) { cat = new CatRecovery(); return; }
             try
             {
@@ -29,6 +35,7 @@ namespace JtdxAutoCq
         {
             get
             {
+                if (MeterBlocked) return false;
                 if (localStandby || powerBusy || UsbBusy || StartupBusy || usb != null && usb.Fault) return false;
                 return cat == null || RemoteConnected() && nativeStatusSeen &&
                     cat.Ready(icomClock.ElapsedMilliseconds,(long)engine.Status.Frequency) &&
@@ -39,6 +46,7 @@ namespace JtdxAutoCq
         {
             get
             {
+                if (MeterBlocked) return MeterBlockReason;
                 if (localStandby) return "Откройте «Питание IC-7300» для включения трансивера или проверки приёма.";
                 if (cat == null) return "Проверьте связь с IC-7300.";
                 if (usb!=null && usb.Fault && !usb.Suppressed) return usbNote;
@@ -49,6 +57,7 @@ namespace JtdxAutoCq
         }
         void RequireRadio()
         {
+            if (MeterBlocked) throw new InvalidOperationException("Запуск заблокирован. "+MeterBlockReason);
             if (!CanStartRadio)
                 throw new InvalidOperationException("Запуск заблокирован. " +
                     (usb != null && usb.Fault && CatNative ? usbNote : CatNote));

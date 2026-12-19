@@ -9,7 +9,6 @@ namespace JtdxAutoCq
     {
         readonly MeterHistory history;
         readonly bool demo;
-        internal DateTime SampleUtc;
         internal const string Waiting="Жду показания IC-7300 через OmniRig";
         internal string Reason=Waiting;
         static readonly Color Ink=Color.FromArgb(6,19,32), Sky=Color.FromArgb(73,208,255),
@@ -92,7 +91,7 @@ namespace JtdxAutoCq
             TextAt(g,"IC-7300",18,6,104,25,17,Light,true);
             TextAt(g,live ? f.Mode+"   /   "+f.Filter : "—",130,6,174,25,17,Sky,true);
             if (demo) TextAt(g,"ДЕМО",325,6,94,25,15,Gold,true);
-            TextAt(g,live ? SampleUtc.ToString("HH:mm:ss")+" UTC" : "НЕТ ДАННЫХ",481,6,240,26,17,
+            TextAt(g,live ? history.SampleUtc.ToString("HH:mm:ss")+" UTC" : "НЕТ ДАННЫХ",481,6,240,26,17,
                 live ? Soft : Gold,true,StringAlignment.Far,true);
             Box(g,state,22,40,67,36);
             TextAt(g,live ? tx ? "TX" : "RX" : "?",22,39,67,36,23,Ink,true,StringAlignment.Center,true);
@@ -106,7 +105,7 @@ namespace JtdxAutoCq
             Large(g,101,"Po",IcomMeters.PowerText(po),new[] {"0","25","50","75","100 %"},
                 IcomMeters.Power(po)/100,Sky,1.001);
             Large(g,157,"КСВ",IcomMeters.RatioText(swr),new[] {"1","1,5","2","2,5","3+"},
-                swr<0 ? -1 : (IcomMeters.Ratio(swr)-1)/2,Green,0.5);
+                swr<0 ? -1 : (IcomMeters.Ratio(swr)-1)/2,Green,(history.Limits.Swr-1)/2);
 
             Box(g,Card,14,217,350,118);
             Box(g,Card,376,217,350,118);
@@ -129,11 +128,17 @@ namespace JtdxAutoCq
                 168,343,303,43,16,Soft);
             TextAt(g,"Po  "+IcomMeters.PowerText(history.Peak),464,343,120,43,18,Sky,true);
             TextAt(g,"КСВ  "+IcomMeters.RatioText(history.Worst),573,343,149,43,18,
-                history.Worst>=80 ? Hot : Green,true,StringAlignment.Far);
+                history.Limits.High(history.Worst) ? Hot : Green,true,StringAlignment.Far);
 
             bool alert=history.Alert!="";
-            Box(g,!live ? Color.FromArgb(85,59,25) : alert ? Red : Card,0,391,740,61);
-            if (!live)
+            Box(g,history.Locked ? Red : !live ? Color.FromArgb(85,59,25) : alert ? Red : Card,0,391,740,61);
+            if (history.Locked)
+            {
+                TextAt(g,"СТОП TX   ·   "+history.Trip,18,391,704,34,19,Color.White,true);
+                TextAt(g,!live || tx ? "Приём не подтверждён! Проверьте TX на трансивере." :
+                    "IC-7300 на приёме. Устраните причину и нажмите «Сбросить защиту».",18,422,704,24,15,Light);
+            }
+            else if (!live)
             {
                 TextAt(g,Reason,18,alert ? 392 : 400,702,38,19,Gold,true);
                 if (alert) TextAt(g,history.Alert,18,424,702,23,15,Light,true);
@@ -142,9 +147,9 @@ namespace JtdxAutoCq
             {
                 TextAt(g,alert ? history.Alert : tx ? "Идёт передача" : "Приём",
                     18,391,701,34,20,alert ? Color.White : state,true);
-                TextAt(g,alert ? "Проверьте станцию. Панель не отключает передачу." :
-                    f.Vd<0 ? "Медленный ответ CAT. Дополнительные шкалы временно отключены." :
-                    "Только наблюдение. При закрытии окна опрос прекратится.",18,422,704,24,15,alert ? Light : Soft);
+                string protection=history.Guarding ? "Защита TX включена" : "Только показания";
+                TextAt(g,protection+"   ·   "+history.Limits.Summary()+(f.Vd<0 ? "   ·   Опрос сокращён" : ""),
+                    18,422,704,24,15,alert ? Light : Soft);
             }
         }
     }

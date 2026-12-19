@@ -101,7 +101,9 @@ When finished, stop automation, check that transmission has ended and turn the r
 
 ## IC-7300 desktop meters
 
-Click **«Приборы IC-7300»** (IC-7300 meters) in the main window and select **«Поверх окон»** (Always on top). The panel shows frequency, mode, RX/TX, output (Po) and SWR on your remote desktop. Peak readings stay visible on receive. While open, the panel warns about high SWR and zero output. It does not stop transmission. [Reading the meters and warnings](USER-GUIDE.en.md#ic-7300-meters)
+Open **«Приборы IC-7300»** (IC-7300 meters) and select **«Поверх окон»** (Always on top). The panel shows frequency, mode, RX/TX, output (Po) and SWR. Peak readings stay visible on receive.
+
+**Transmit protection** stays active with the panel closed while AutoCQ is connected to JTDX through OmniRig Rig 1. By default, AutoCQ stops TX and automation at SWR 2.0 or above, or after two seconds of zero output. Adjust the limits in **«Настройки защиты»**. [Set limits and reset protection](USER-GUIDE.en.md#ic-7300-transmit-protection)
 
 ![IC-7300 panel during a simulated transmission](docs/ic7300-meters.png)
 

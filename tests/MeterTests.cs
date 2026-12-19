@@ -58,6 +58,7 @@ static class MeterTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        ProtectionTests.RunAll(run);
         var utc=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
         run("Meter read path rejects writes, arbitrary subcommands and wrong reply sizes",delegate {
             foreach (var cmd in new[] {"1801","1800","05","050030570300","1C0000","1C0001","140A0051",
@@ -188,9 +189,8 @@ static class MeterTests
                 foreach (string state in new[] {"tx","rx","lost"})
                 using (var win=(Form)typeof(MainForm).GetMethod("MeterDemoForm",flags).Invoke(main,new object[]{state}))
                 {
-                    var timer=(System.Windows.Forms.Timer)win.GetType().GetField("timer",flags).GetValue(win);
                     var h=(MeterHistory)win.GetType().GetField("history",flags).GetValue(win);
-                    Check(!timer.Enabled && win.Text.Contains("ДЕМО") && h.Peak==114);
+                    Check(win.Text.Contains("ДЕМО") && h.Peak==114 && h.Locked==(state=="rx"));
                     Check(state=="lost" ? h.Live==null : state=="rx" ? !h.Live.Tx && h.Alert!="" : h.Live.Tx);
                 }
             }

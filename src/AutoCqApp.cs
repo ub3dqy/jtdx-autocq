@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.63.0")]
-[assembly: AssemblyFileVersion("0.9.63.0")]
+[assembly: AssemblyVersion("0.9.64.0")]
+[assembly: AssemblyFileVersion("0.9.64.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.63";
+        const string ModuleVersion = "0.9.64";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -1221,6 +1221,7 @@ namespace JtdxAutoCq
                     CatTick(icomClock.ElapsedMilliseconds);
                     IcomTick();
                     if (remote != null) RemoteTick();
+                    MeterTick();
                     if (running && settings.Record != null) hadProcess = true;
                     if (!running && hadProcess)
                     {
@@ -1325,6 +1326,7 @@ namespace JtdxAutoCq
                 sessionInfo.Text="Запуск заблокирован"; sessionInfo.ForeColor=Amber;
                 optionsHint.Text=usb!=null && usb.Fault && CatNative ? usbNote : CatNote;
             }
+            ShowMeterInterlock();
             if (queueUiDirty) RefreshQueue();
             if(cqUiDirty || DateTime.UtcNow>=nextCqRefresh)RefreshCqs();
             if(DateTime.UtcNow>=nextTimeoutRefresh)RefreshMonitorTimeouts();
@@ -1366,6 +1368,9 @@ namespace JtdxAutoCq
                     x.WriteElementString("JtdxVersion", clientVersion ?? "");
                     x.WriteElementString("JtdxCat", cat == null ? "unused" : CatNative ? "online" : "waiting");
                     x.WriteElementString("RadioStartAllowed", (RemoteConnected() && CanStartRadio).ToString());
+                    x.WriteElementString("MeterProtection", MeterProtectionEnabled.ToString());
+                    x.WriteElementString("MeterTrip", meterHistory.Trip);
+                    x.WriteElementString("MeterRxConfirmed", meterHistory.FreshRx(icomClock.ElapsedMilliseconds).ToString());
                     x.WriteElementString("Armed", engine.Armed.ToString());
                     x.WriteElementString("PauseRequested", engine.PauseRequested.ToString());
                     x.WriteElementString("Paused", engine.Paused.ToString());
@@ -1477,6 +1482,8 @@ namespace JtdxAutoCq
         }
         void ClosingForm(object sender, FormClosingEventArgs e)
         {
+            ++meterEpoch;
+            pendingMeter=null;
             if (meters!=null) meters.Close();
             CancelPowerRequest();
             StopUsbSession();

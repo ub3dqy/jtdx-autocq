@@ -43,6 +43,7 @@ namespace JtdxAutoCq
             menu.Items.Add("Декодирование JTDX", null, delegate { Guard(ShowDecodeDiagnostics); });
             menu.Items.Add("Удалённое управление", null, delegate { Guard(ShowRemote); });
             menu.Items.Add("IC-7300 · USB и запуск JTDX", null, delegate { Guard(ShowIcom); });
+            if (meterButton!=null) menu.Items.Add("IC-7300 · Защита передачи",null,delegate { Guard(ShowMeterLimits); });
             menu.Items.Add("Разбор сеанса", null, delegate { Guard(ShowSessionTrace); });
             menu.Items.Add("Итоги сеанса", null, delegate { Guard(ShowSessionSummary); });
             menu.Opening += delegate {
