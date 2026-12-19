@@ -12,6 +12,8 @@ namespace JtdxAutoCq
         readonly Stopwatch icomClock = Stopwatch.StartNew();
         UsbRecovery usb;
         IcomUsb usbTarget;
+        UsbPermission usbPermission;
+        bool usbRestoring;
         long nextUsbCheck, usbCheckSince, usbCycleSince, preparedAt, jtdxLaunchAt;
         bool usbReading, usbRunning, correctingDial;
         volatile int usbEpoch, dialEpoch;
@@ -161,23 +163,109 @@ namespace JtdxAutoCq
             });
         }
 
-        void EnableUsb()
+        void LoadUsbPermission()
         {
-            if (demo || !RemoteIdle() || !RemoteConnected() || !UsbIdle || !JtdxOutputRig())
+            usbPermission=new UsbPermission(settings.StateDirectory);
+            try { usbPermission.Load(); }
+            catch (Exception)
+            {
+                IcomReport("Не удалось прочитать разрешение USB. Восстановление выключено. Разрешите его заново.");
+                return;
+            }
+            if (usbPermission.Saved)
+                IcomReport(IcomUsb.Admin() ? "Разрешение USB сохранено. Жду запуска JTDX и подтверждения приёма." :
+                    "Разрешение USB сохранено. Для восстановления запустите AutoCQ и LogHX от имени администратора.");
+        }
+
+        bool UsbSetupIdle()
+        {
+            return !demo && nativeStatusSeen && RemoteConnected() && RemoteIdle() && UsbIdle &&
+                !usbRunning && (DateTime.UtcNow-usbLastStatus).TotalSeconds<35;
+        }
+
+        IcomUsb CheckUsbSetup()
+        {
+            if (!JtdxOutputRig())
                 throw new InvalidOperationException("Запустите JTDX с OmniRig Rig 1. Остановите автомат и убедитесь, что трансивер на приёме.");
             if (!IcomUsb.Admin()) throw new InvalidOperationException("Для сброса USB нужны права администратора Windows. Запустите AutoCQ, LogHX и JTDX с одинаковыми правами администратора.");
             RemoteOmniRig.VerifyAccess();
-            usbTarget=IcomUsb.Find();
+            return IcomUsb.Find();
+        }
+
+        void EnableUsb()
+        {
+            if (!UsbSetupIdle())
+                throw new InvalidOperationException("Запустите JTDX с OmniRig Rig 1. Остановите автомат и убедитесь, что трансивер на приёме.");
+            var target=CheckUsbSetup();
+            usbPermission.Save(target.PermissionKey);
+            usbTarget=target;
             usb=new UsbRecovery();
             nextUsbCheck=0;
-            IcomReport("Восстановление разрешено до закрытия AutoCQ. Порт "+usbTarget.Port+".");
+            IcomReport("Восстановление USB включено. Разрешение сохранено для "+target.Port+".");
+        }
+
+        void TryRestoreUsb(long now)
+        {
+            if (!usbPermission.Saved || usbRestoring || now<nextUsbCheck || !UsbSetupIdle()) return;
+            nextUsbCheck=now+4000;
+            if (!IcomUsb.Admin()) return;
+            int epoch=usbEpoch;
+            usbRestoring=true;
+            IcomWorker(delegate {
+                IcomUsb target=null;
+                RigSnapshot proof=null;
+                string reason=null;
+                try
+                {
+                    target=CheckUsbSetup();
+                    if (!usbPermission.Matches(target.PermissionKey))
+                        reason="Другой трансивер или USB-порт. Чтобы сменить устройство, выключите восстановление и разрешите его заново.";
+                    else
+                    {
+                        Func<bool> valid=()=>epoch==usbEpoch && icomClock.ElapsedMilliseconds-now<4900;
+                        lock(catLock)
+                        {
+                            if (valid()) proof=new RemoteOmniRig().Execute("read",0,0,100,valid);
+                        }
+                    }
+                }
+                catch (Exception e) { reason=e.Message; }
+                IcomReturn(delegate {
+                    usbRestoring=false;
+                    long at=icomClock.ElapsedMilliseconds;
+                    if (epoch!=usbEpoch || usb!=null || !usbPermission.Saved || !RemoteConnected()) return;
+                    if (reason==null && at-now<6000)
+                        usb=usbPermission.Resume(target.PermissionKey,proof,(long)engine.Status.Frequency,UsbSetupIdle(),at);
+                    if (usb==null)
+                    {
+                        string note=reason ?? "Разрешение USB сохранено. Жду подтверждения приёма и совпадения частоты в JTDX.";
+                        if (usbNote!=note) IcomReport(note);
+                        return;
+                    }
+                    usbTarget=target;
+                    nextUsbCheck=at+4000;
+                    IcomReport("Восстановление USB включено по сохранённому разрешению. Порт "+target.Port+".");
+                });
+            });
         }
         bool JtdxOutputRig()
         { return new IniFile(settings.IniPath).Get("Configuration","Rig","")=="OmniRig Rig 1"; }
         void DisableUsb()
         {
+            StopUsbSession();
+            try { usbPermission.Forget(); }
+            catch (Exception)
+            {
+                usbNote="Восстановление выключено только до перезапуска. Не удалось удалить разрешение USB.";
+                throw new InvalidOperationException(usbNote);
+            }
+            IcomReport("Восстановление USB выключено. Разрешение удалено.");
+        }
+        void StopUsbSession()
+        {
             ++usbEpoch; ++usbPollEpoch; ++dialEpoch;
             startupDial=null;
+            usbRestoring=false;
             usb=null; usbTarget=null;
             usbNote="Восстановление выключено.";
         }
@@ -204,7 +292,7 @@ namespace JtdxAutoCq
                 else if (startupDial.Due(now) && RemoteConnected()) RestoreProbeFrequency(startupDial);
             }
             var p=usb;
-            if (p==null) return;
+            if (p==null) { TryRestoreUsb(now); return; }
             if (usbRunning && now-usbCycleSince>20000 && p.State=="cycling")
             {
                 ++usbEpoch;

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.56 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.57 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -47,11 +47,13 @@
 <ol>
 <li>Disconnect the amplifier. For CI‑V control set <strong>MENU → SET → Function → Time-Out Timer (CI‑V) → 3 min</strong> on the IC‑7300. Have an independent way to stop TX if the computer or USB fails.</li>
 <li>Windows requires administrator privileges to cycle a port. Right-click LogHX and AutoCQ and choose Run as administrator. Wait for OmniRig to connect. Choose «Подготовить» in AutoCQ and launch JTDX through LogHX. Stay on receive with automation stopped.</li>
-<li>Click <strong>«Разрешить восстановление USB»</strong> and confirm the local conditions. Permission lasts until AutoCQ closes. Enable remote control separately to use your phone.</li>
+<li>Click <strong>«Разрешить восстановление USB»</strong> and confirm the conditions. AutoCQ remembers your choice for this radio and USB port. If you upgraded from 0.9.56, which only granted permission for one session, enable recovery once if your choice has yet to be saved.</li>
 <li>If CAT stops responding, AutoCQ checks several times, stops automation and requests one port reset. After a loss during TX it waits at least 195 seconds unless RX is confirmed. An active TX indication blocks the reset. If TX sticks, use your independent stop immediately.</li>
 <li>To reconnect manually, take control on the <a href="https://ub3dqy.com/en/account/remote/">panel</a>. Stop AutoCQ and verify RX. After STOP take control again. Choose <strong>USB connection → Reconnect USB</strong>. CAT and audio will drop briefly.</li>
 </ol>
 <p><strong>After reconnecting</strong> wait for confirmation and check decoding in JTDX. You may need to reconnect browser audio. AutoCQ stays stopped. If JTDX closed, prepare again and launch it through LogHX. AutoCQ leaves LogHX running and never launches JTDX directly.</p>
+<p><strong>Next time you start AutoCQ</strong>, keep the same precautions and run the programs as administrator. Leave automation off while AutoCQ checks the radio, confirms receive mode and compares the frequency in JTDX and OmniRig. Wait for «Восстановление USB включено по сохранённому разрешению». Recovery is now active. Enable website access separately each time you open AutoCQ.</p>
+<p><strong>To revoke permission</strong>, click <strong>«Выключить восстановление USB»</strong>. This works even when the radio is disconnected. If you move the cable to another port or change radios, turn recovery off and enable it again for the new connection.</p>
 <p>The supported IC‑7300 has a CP210x bridge and a USB Audio CODEC on the same internal hub. A different port, unknown device or busy serial port prevents a reset. If Windows loses the device completely or the radio hangs, you may need to reconnect it physically.</p>
 <p><strong>Save the Pwr setting</strong></p>
 <p>With automation stopped, enter a tested level in dB. Tick the checkbox and click <strong>«Сохранить уровень»</strong>. This applies the setting at the next «Подготовить» before JTDX starts. Select the USB Audio CODEC output and disable per-band power memory for TX and Tune in JTDX. Verify the level and ALC locally. The screenshot shows an example. RF POWER is set separately on the radio. Clear the checkbox and save to leave Pwr to JTDX.</p>

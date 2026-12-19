@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.56.0")]
-[assembly: AssemblyFileVersion("0.9.56.0")]
+[assembly: AssemblyVersion("0.9.57.0")]
+[assembly: AssemblyFileVersion("0.9.57.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.56";
+        const string ModuleVersion = "0.9.57";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -465,6 +465,7 @@ namespace JtdxAutoCq
                 bridge.Error = message => Log("Передача в журнал: " + message);
                 bridge.Received = HandlePacket;
                 ConfigureUpstream();
+                LoadUsbPermission();
                 Log("Нажмите «1. Подготовить», затем запустите JTDX. При работе с LogHX используйте его значок в журнале.");
             }
             timer.Interval = 150; timer.Tick += Tick; UpdateEditors(); UpdateUi(); timer.Start();
@@ -1458,7 +1459,7 @@ namespace JtdxAutoCq
         }
         void ClosingForm(object sender, FormClosingEventArgs e)
         {
-            DisableUsb();
+            StopUsbSession();
             DisableRemote();
             engine.Stop("Автомат выключен.", true);
             SaveOperatorState();

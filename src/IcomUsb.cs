@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32;
@@ -130,6 +131,16 @@ namespace JtdxAutoCq
         internal bool Same(IcomUsb other)
         {
             return other!=null && Port==other.Port && identity==other.identity && portPath==other.portPath && index==other.index;
+        }
+
+        // The local preference follows the same device and upstream port as Same().
+        // Keep Windows device paths and serial numbers out of the stored value.
+        internal string PermissionKey { get { return DeviceKey(Port,identity,portPath,index); } }
+        internal static string DeviceKey(string com,string devices,string parent,uint port)
+        {
+            string value=String.Join("\n",com,devices,parent,port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            using (var sha=SHA256.Create())
+                return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(value)));
         }
 
         internal static void IssueCycle(bool authorized, Func<bool> sameDevice, Func<bool> valid,

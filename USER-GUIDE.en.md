@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.56 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.57 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -81,11 +81,15 @@ Open **«Журнал и дипломы → IC-7300 · USB и запуск JTDX�
 
 1. Disconnect the amplifier. For CI‑V control set **MENU → SET → Function → Time-Out Timer (CI‑V) → 3 min** on the IC‑7300. Have an independent way to stop TX if the computer or USB fails.
 2. Windows requires administrator privileges to cycle a port. Right-click LogHX and AutoCQ and choose Run as administrator. Wait for OmniRig to connect. Choose «Подготовить» in AutoCQ and launch JTDX through LogHX. Stay on receive with automation stopped.
-3. Click **«Разрешить восстановление USB»** and confirm the local conditions. Permission lasts until AutoCQ closes. Enable remote control separately to use your phone.
+3. Click **«Разрешить восстановление USB»** and confirm the conditions. AutoCQ remembers your choice for this radio and USB port. If you upgraded from 0.9.56, which only granted permission for one session, enable recovery once if your choice has yet to be saved.
 4. If CAT stops responding, AutoCQ checks several times, stops automation and requests one port reset. After a loss during TX it waits at least 195 seconds unless RX is confirmed. An active TX indication blocks the reset. If TX sticks, use your independent stop immediately.
 5. To reconnect manually, take control on the [panel](https://ub3dqy.com/en/account/remote/). Stop AutoCQ and verify RX. After STOP take control again. Choose **USB connection → Reconnect USB**. CAT and audio will drop briefly.
 
 **After reconnecting** wait for confirmation and check decoding in JTDX. You may need to reconnect browser audio. AutoCQ stays stopped. If JTDX closed, prepare again and launch it through LogHX. AutoCQ leaves LogHX running and never launches JTDX directly.
+
+**Next time you start AutoCQ**, keep the same precautions and run the programs as administrator. Leave automation off while AutoCQ checks the radio, confirms receive mode and compares the frequency in JTDX and OmniRig. Wait for «Восстановление USB включено по сохранённому разрешению». Recovery is now active. Enable website access separately each time you open AutoCQ.
+
+**To revoke permission**, click **«Выключить восстановление USB»**. This works even when the radio is disconnected. If you move the cable to another port or change radios, turn recovery off and enable it again for the new connection.
 
 The supported IC‑7300 has a CP210x bridge and a USB Audio CODEC on the same internal hub. A different port, unknown device or busy serial port prevents a reset. If Windows loses the device completely or the radio hangs, you may need to reconnect it physically.
 

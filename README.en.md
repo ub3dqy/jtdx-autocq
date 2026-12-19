@@ -95,7 +95,9 @@ The same menu lets you save settings under a name and check **«Итоги се�
 
 Open the [station panel](https://ub3dqy.com/en/account/remote/) on a phone or computer to see the current DX call, TX state and time remaining. You can start AutoCQ, pause after a QSO, resume or halt TX. With an IC‑7300 you can also turn the radio on or off, change bands and adjust RF POWER. Enable access on the station PC first. [Link your station](USER-GUIDE.en.md#remote-control)
 
-If your IC‑7300 stops responding, AutoCQ can try reconnecting its USB port once. You can also choose **Reconnect USB** on your phone. Give permission at the station first. AutoCQ stays stopped after recovery.
+If your IC‑7300 stops responding, AutoCQ can try reconnecting its USB port once. Give permission once on the station PC. AutoCQ remembers the radio and its USB port. After restarting, wait until the log confirms USB recovery is active before you start automation. Automation stays stopped after a fault.
+
+To use **Reconnect USB** on your phone, enable remote control separately each time you open AutoCQ.
 
 Under **«Журнал и дипломы → IC-7300 · USB и запуск JTDX»** you can save the JTDX Pwr slider level you have tested. [Set up USB recovery and JTDX startup](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
 

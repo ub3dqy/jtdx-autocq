@@ -32,7 +32,7 @@ namespace JtdxAutoCq
                 Add(new Label {Text="   IC-7300   /   Связь со станцией",BackColor=Color.FromArgb(17,31,53),
                     ForeColor=Color.White,Font=new Font("Segoe UI Semibold",17F),TextAlign=ContentAlignment.MiddleLeft},0,0,658,60);
                 Heading("Если пропадёт связь по USB",78);
-                Add(new Label {Text="AutoCQ остановит автомат и попробует переподключить USB трансивера один раз. В кабинете появится кнопка ручного сброса. Передача сама не возобновится."},26,114,604,64);
+                Add(new Label {Text="AutoCQ остановит автомат и один раз попробует переподключить трансивер. Передача сама не возобновится. Разрешение сохранится после перезапуска для этого IC-7300 и USB-порта."},26,114,604,64);
                 note.ForeColor=Teal;
                 Add(note,26,178,604,48);
                 Add(control,26,231,336,38);
@@ -65,9 +65,9 @@ namespace JtdxAutoCq
                 };
                 control.Click+=delegate {
                     if (preview) return;
-                    if (main.usb!=null) { main.DisableUsb(); main.Log("Восстановление USB выключено."); }
+                    if (main.usbPermission.Saved) main.Guard(main.DisableUsb);
                     else if (MessageBox.Show(this,
-                        "Подтвердите, что IC-7300 на приёме, усилитель отключён, Time-Out Timer (CI-V) установлен на 3 минуты и вы можете независимо снять TX. При сбросе прервутся CAT и звук. Разрешить до закрытия AutoCQ?",
+                        "Убедитесь, что IC-7300 на приёме, усилитель отключён, Time-Out Timer (CI-V) установлен на 3 минуты и вы можете независимо снять TX. При сбросе прервутся CAT и звук.\r\n\r\nРазрешить автоматическое восстановление USB и при следующих запусках AutoCQ? Отменить разрешение можно кнопкой «Выключить восстановление USB».",
                         Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                         main.Guard(main.EnableUsb);
                     RefreshState();
@@ -80,8 +80,8 @@ namespace JtdxAutoCq
             }
             void RefreshState()
             {
-                bool on=preview || main.usb!=null;
-                note.Text=preview ? "Восстановление разрешено до закрытия AutoCQ. Порт COM5." :
+                bool on=preview || main.usbPermission.Saved;
+                note.Text=preview ? "Восстановление USB включено по сохранённому разрешению. Порт COM5." :
                     !on && !hasRights ? "Для сброса USB запустите AutoCQ, LogHX и JTDX от имени администратора Windows." : main.usbNote;
                 control.Text=on ? "Выключить восстановление USB" : "Разрешить восстановление USB";
                 control.BackColor=on ? Color.Firebrick : Teal;

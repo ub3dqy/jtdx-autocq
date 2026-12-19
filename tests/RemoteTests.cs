@@ -36,6 +36,54 @@ static class RemoteTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("USB: permission survives restart only for the same station, can be revoked while offline",delegate {
+            string dir=Path.Combine(Path.GetTempPath(),"autocq-usb-"+Guid.NewGuid().ToString("N"));
+            string file=Path.Combine(dir,"ic7300-usb.txt");
+            string key=IcomUsb.DeviceKey("COM5","test-radio","test-hub",10);
+            try
+            {
+                var first=new UsbPermission(dir);
+                first.Load();
+                Check(!first.Saved && !first.Matches(null));
+                first.Save(key);
+                Check(!File.ReadAllText(file).Contains("test-radio"));
+                var next=new UsbPermission(dir);
+                next.Load();
+                Check(next.Saved && next.Matches(key));
+                var rig=new Fake();
+                var rx=rig.Run("read");
+                foreach(string other in new[]{
+                    IcomUsb.DeviceKey("COM6","test-radio","test-hub",10),
+                    IcomUsb.DeviceKey("COM5","second-radio","test-hub",10),
+                    IcomUsb.DeviceKey("COM5","test-radio","second-hub",10),
+                    IcomUsb.DeviceKey("COM5","test-radio","test-hub",11)})
+                    Check(next.Resume(other,rx,3573000,true,0)==null);
+                Check(next.Resume(key,null,3573000,true,0)==null);
+                Check(next.Resume(key,rig.Run("read",0,3),3573000,true,0)==null);
+                Check(next.Resume(key,new Fake{Tx="1C0001"}.Run("read"),3573000,true,0)==null);
+                Check(next.Resume(key,rx,3573055,true,0)==null);
+                Check(next.Resume(key,rx,3573000,false,0)==null);
+                var u=next.Resume(key,rx,3573000,true,0);
+                Check(u!=null && u.State=="ready" && rig.Writes.Count==0);
+                Check(!u.Sample(4000,false,false,true,false) && !u.Sample(8000,false,false,true,false));
+                Check(u.Sample(12000,false,false,true,false));
+                u.Begin(12000);
+                var restart=new UsbPermission(dir);
+                restart.Load();
+                Check(restart.Resume(key,null,3573000,true,0)==null);
+                var clean=restart.Resume(key,rx,3573000,true,0);
+                Check(clean!=null && !clean.Busy && !clean.Sample(1000,false,false,true,false));
+                restart.Forget();
+                Check(!restart.Saved && restart.Resume(key,rx,3573000,true,0)==null);
+                var off=new UsbPermission(dir);
+                off.Load();
+                Check(!off.Saved && !File.Exists(file));
+                File.WriteAllText(file,"truncated");
+                try { off.Load(); } catch (InvalidDataException) {}
+                Check(!off.Saved);
+            }
+            finally { if (File.Exists(file)) File.Delete(file); if (Directory.Exists(dir)) Directory.Delete(dir); }
+        });
         run("IC-7300: exact hub, COM bridge and codec only, no unrelated USB devices",delegate {
             const string hub=@"USB\VID_0451&PID_2046\test", port=@"USB\VID_10C4&PID_EA60\test", audio=@"USB\VID_08BB&PID_2901\test";
             Check(IcomUsb.Matches(hub,port,new[]{audio,port},10));
