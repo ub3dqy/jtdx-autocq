@@ -291,6 +291,8 @@ namespace JtdxAutoCq
             int size = bytes.Length + (replySize == 0 ? 0 : replySize + 5);
             if (!valid() || (body == "1801" ? (int)rig.Status != 3 :
                 ((int)rig.Status != 4 || (int)rig.Tx != 0x200000))) throw new InvalidOperationException();
+            // Either COM getter above can return after STOP or a USB reset.
+            if (!valid()) throw new OperationCanceledException();
             rig.SendCustomCommand(bytes,size,"");
             var clock = Stopwatch.StartNew();
             while (received == null && clock.ElapsedMilliseconds < 1200)

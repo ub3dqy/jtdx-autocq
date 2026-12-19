@@ -115,6 +115,7 @@ $entries = [ordered]@{
     'docs/remote-panel.en.png' = 'docs/remote-panel.en.png'
     'docs/remote-demo.png' = 'docs/remote-demo.png'
     'docs/ic7300-usb.png' = 'docs/ic7300-usb.png'
+    'docs/ic7300-wait.png' = 'docs/ic7300-wait.png'
     'docs/autocq-demo.png' = 'docs/autocq-demo.png'
     'docs/frequency-stop-demo.png' = 'docs/frequency-stop-demo.png'
     'docs/signoff-retry-demo.png' = 'docs/signoff-retry-demo.png'

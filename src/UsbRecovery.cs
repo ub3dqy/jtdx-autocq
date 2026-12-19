@@ -13,6 +13,10 @@ namespace JtdxAutoCq
         int misses, confirmations;
         bool seen, attempted;
         long firstMiss, quietUntil, healthySince = -1;
+        long stalledAt=-1, stalledDeadline;
+        internal bool Stalled { get { return stalledAt>=0; } }
+        internal int QuietSeconds(long now)
+        { return (int)(Math.Max(0,quietUntil-now)+999)/1000; }
         internal void Transmit(long now)
         {
             quietUntil = now+195000;
@@ -22,9 +26,35 @@ namespace JtdxAutoCq
         {
             return !Suppressed && now>=NextTry && now>=quietUntil && State!="cycling" && State!="checking";
         }
-        internal bool NeedsProof(long now) { return Fault || now<quietUntil; }
+        internal bool NeedsProof(long now) { return Fault || attempted || now<quietUntil; }
+        // A blocked COM call cannot supply the normal three offline samples.
+        // Only a previously working session may recover without asking COM.
+        internal bool WaitForStalledRig(long now)
+        {
+            if (Stalled || Suppressed || attempted || !seen || State=="cycling" || State=="checking") return false;
+            stalledAt=now;
+            stalledDeadline=Math.Max(now,quietUntil)+45000;
+            State="waiting";
+            confirmations=misses=0;
+            healthySince=-1;
+            return true;
+        }
+        internal bool FreshRx(long now,long statusAt,bool rx)
+        {
+            return Stalled && State=="waiting" && !attempted && now<stalledDeadline &&
+                now-stalledAt>=2000 && rx && statusAt>stalledAt && statusAt<=now &&
+                now-statusAt<5000 && CanCycle(now);
+        }
+        internal bool Expired(long now) { return Stalled && now>=stalledDeadline; }
+        internal void ProbeReturned()
+        {
+            if (!Stalled) return;
+            stalledAt=-1;
+            State="blocked";
+        }
         internal void Sleep()
         {
+            stalledAt=-1;
             Suppressed=true;
             seen=false;
             confirmations=0;
@@ -33,11 +63,13 @@ namespace JtdxAutoCq
         }
         internal void Cancel()
         {
+            stalledAt=-1;
             attempted=true;
             if (Busy) State="manual";
         }
         internal void Begin(long now)
         {
+            stalledAt=-1;
             attempted=true;
             NextTry=now+60000;
             healthySince=-1;
@@ -52,12 +84,12 @@ namespace JtdxAutoCq
             VerifyUntil=now+45000;
         }
         internal void Fail()
-        { attempted=true; State="failed"; confirmations=0; healthySince=-1; }
+        { stalledAt=-1; attempted=true; State="failed"; confirmations=0; healthySince=-1; }
 
         internal bool Sample(long now, bool cat, bool verifiedRx, bool clear, bool tx)
         {
             if (tx) Transmit(now);
-            if (State=="cycling") return false;
+            if (State=="cycling" || Stalled) return false;
             if (State=="checking" && now>=VerifyUntil) { Fail(); return false; }
             if (cat)
             {

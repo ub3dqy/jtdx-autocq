@@ -1,13 +1,17 @@
-# AutoCQ 0.9.60
+# AutoCQ 0.9.61
 
 ## Русский
 
-Если на IC‑7300 с прошлого сеанса осталось 14,074055 МГц, больше не нужно вручную возвращать 14,074000 МГц перед запуском JTDX. AutoCQ теперь распознаёт сдвиг **+55 Гц** и при подготовке, и при запуске. Если JTDX сам вернёт частоту, второй команды не будет. Коррекция работает на стандартных частотах FT8 и FT4. Другие смещения и RF POWER остаются без изменений.
+Если зависает сам OmniRig, AutoCQ теперь может переподключить USB IC‑7300 через Windows, даже пока OmniRig не отвечает. Через 12 секунд ожидания AutoCQ останавливает автомат. Перед переподключением он проверяет сохранённое разрешение, трансивер, порт и свежий статус приёма в JTDX.
 
-Закройте JTDX перед обновлением. Оставьте IC‑7300 на приёме в USB или USB‑D с выключенным Split. Нажмите **«1. Подготовить»**, дождитесь сообщения о запомненной частоте и запустите JTDX через LogHX. Результат появится в окне IC‑7300 и в журнале. [Пошаговая инструкция](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#восстановление-usb-и-запуск-jtdx)
+После недавней передачи в окне IC‑7300 идёт обратный отсчёт. Кнопка **«СТОП»** отменяет ожидающую попытку. Если JTDX не подтвердит приём, сброса не будет. AutoCQ делает одну попытку, проверяет связь и оставляет автомат выключенным. Программы станции остаются открытыми.
+
+Закройте JTDX перед обновлением. Если восстановление уже разрешено для этого IC‑7300 и порта, повторно включать его не нужно. [Как проверить восстановление](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#восстановление-usb-и-запуск-jtdx)
 
 ## English
 
-If the last session left your IC‑7300 at 14.074055 MHz, you can now start JTDX without first tuning back to 14.074000 MHz. AutoCQ recognizes a **+55 Hz** offset both during setup and at startup. If JTDX corrects the dial itself, AutoCQ skips the extra command. This works on standard FT8 and FT4 dial frequencies. Other offsets and RF POWER stay unchanged.
+AutoCQ can now ask Windows to reconnect the IC‑7300 USB port even when OmniRig itself is frozen. After 12 seconds without a response, AutoCQ stops automation. Before requesting a reset, it checks the saved permission, radio, port and a fresh receive status from JTDX.
 
-Close JTDX before updating. Leave the IC‑7300 on receive in USB or USB‑D with Split off. Click **«1. Подготовить»** (Prepare), wait for confirmation of the saved frequency and open JTDX from LogHX. The IC‑7300 window and the log show the result. [Step-by-step guide](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
+The IC‑7300 window shows a countdown after recent transmissions. Click **«СТОП»** to cancel a pending attempt. If JTDX cannot confirm receive mode, AutoCQ skips the reset. AutoCQ makes one attempt, checks the connection and leaves automation stopped. Your station programs stay open.
+
+Close JTDX before updating. Existing USB recovery permission stays valid for the same radio and port. [How to check recovery](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)

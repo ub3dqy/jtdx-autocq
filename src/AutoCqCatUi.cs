@@ -40,6 +40,7 @@ namespace JtdxAutoCq
             get
             {
                 if (cat == null) return "Проверьте связь с IC-7300.";
+                if (usb!=null && usb.Fault && !usb.Suppressed) return usbNote;
                 if (!RemoteConnected()) return "Жду подключения JTDX.";
                 if (StartupBusy && CatNative) return "Проверяю USB-D, FIL1, полосу 3,2 кГц и частоту IC-7300.";
                 return cat.Reason(icomClock.ElapsedMilliseconds,(long)engine.Status.Frequency);
@@ -115,21 +116,23 @@ namespace JtdxAutoCq
             }
             // Share the remote and USB readers. Supplement them only when their
             // next poll would delay recovery, or for a local-only installation.
-            if (catReading || rigReading || usbReading || usbRunning || correctingDial || PossibleTx ||
+            if (catReading || rigReading || usbReading || usbRunning || usb!=null && usb.Stalled || correctingDial || PossibleTx ||
                 remotePending != null || now < catReadAfter || !check.NeedsRead(now,(long)engine.Status.Frequency)) return;
             catReadAfter = now+2200;
             catReading = true;
             int epoch = check.Epoch;
+            var lane=channel;
             IcomWorker(delegate {
                 RigSnapshot proof = null;
                 try
                 {
-                    Func<bool> valid = () => check == cat && epoch == check.Epoch && icomClock.ElapsedMilliseconds-now < 5000;
-                    lock (catLock)
+                    Func<bool> valid = () => !lane.Retired && check == cat && epoch == check.Epoch && icomClock.ElapsedMilliseconds-now < 5000;
+                    using (lane.Enter(icomClock))
                         if (valid() && JtdxOutputRig()) proof = new RemoteOmniRig().Execute("read",0,0,100,valid);
                 }
                 catch (Exception) { }
                 IcomReturn(delegate {
+                    if (lane.Retired) return;
                     catReading = false;
                     if (check == cat && icomClock.ElapsedMilliseconds-now < 5500)
                         check.Radio(epoch,now,proof);

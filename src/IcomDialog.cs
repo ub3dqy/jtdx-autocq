@@ -10,6 +10,7 @@ namespace JtdxAutoCq
         {
             readonly MainForm main;
             readonly bool preview;
+            readonly int previewWait;
             readonly Label note=new Label();
             readonly Label catState=new Label();
             readonly Button control=new Button();
@@ -21,9 +22,9 @@ namespace JtdxAutoCq
             void Heading(string text,int y)
             { Add(new Label {Text=text,Font=new Font("Segoe UI Semibold",12F)},25,y,602,28); }
 
-            internal IcomDialog(MainForm owner,bool demo)
+            internal IcomDialog(MainForm owner,bool demo,int waitSeconds=0)
             {
-                main=owner; preview=demo;
+                main=owner; preview=demo; previewWait=waitSeconds;
                 Text="IC-7300 · USB и запуск JTDX — AutoCQ";
                 Font=new Font("Segoe UI",10F); AutoScaleMode=AutoScaleMode.Dpi;
                 ClientSize=new Size(658,645); FormBorderStyle=FormBorderStyle.FixedDialog;
@@ -33,7 +34,7 @@ namespace JtdxAutoCq
                 Add(new Label {Text="   IC-7300   /   Связь со станцией",BackColor=Color.FromArgb(17,31,53),
                     ForeColor=Color.White,Font=new Font("Segoe UI Semibold",17F),TextAlign=ContentAlignment.MiddleLeft},0,0,658,60);
                 Heading("Если пропадёт связь по USB",78);
-                Add(new Label {Text="AutoCQ остановит автомат и один раз попробует переподключить трансивер. Передача сама не возобновится. Разрешение сохранится после перезапуска для этого IC-7300 и USB-порта."},26,114,604,64);
+                Add(new Label {Text="Если зависнет OmniRig, AutoCQ остановит автомат и дождётся приёма в JTDX. Затем один раз попробует переподключить USB этого IC-7300 через Windows. Передача сама не возобновится."},26,114,604,64);
                 note.ForeColor=Teal;
                 Add(note,26,178,604,48);
                 Add(control,26,231,336,38);
@@ -84,16 +85,19 @@ namespace JtdxAutoCq
             }
             void RefreshState()
             {
-                bool ready=preview || main.cat!=null && main.CanStartRadio;
+                bool waiting=preview ? previewWait>0 : main.usb!=null && main.usb.Stalled;
+                bool ready=!waiting && (preview || main.cat!=null && main.CanStartRadio);
                 catState.BackColor=ready ? Color.FromArgb(214,242,231) : Color.FromArgb(255,239,205);
                 catState.ForeColor=ready ? Teal : Color.FromArgb(113,64,6);
                 string summary=preview ? StartupDial.Summary(14074055,14074000) : main.startupSummary;
-                catState.Text=ready && summary!=null && (preview || !main.engine.Armed) ? summary :
+                catState.Text=waiting ? "Автомат остановлен. До проверки приёма и совпадения частоты в JTDX и OmniRig запуск заблокирован." :
+                    ready && summary!=null && (preview || !main.engine.Armed) ? summary :
                     main.cat==null ? "Для IC-7300 выберите OmniRig Rig 1 в JTDX." :
                     main.engine.Armed && !main.engine.Paused && main.CatNative ? "CAT в JTDX работает. Сеанс идёт." :
                     main.CatNote+(ready ? "" : "\r\nДо проверки связи запуск заблокирован.");
                 bool on=preview || main.usbPermission.Saved;
-                note.Text=preview ? "Восстановление USB включено по сохранённому разрешению. Порт COM5." :
+                note.Text=previewWait>0 ? OmniRigWaitNote(previewWait) :
+                    preview ? "Восстановление USB включено по сохранённому разрешению. Порт COM5." :
                     !on && !hasRights ? "Для сброса USB запустите AutoCQ, LogHX и JTDX от имени администратора Windows." : main.usbNote;
                 control.Text=on ? "Выключить восстановление USB" : "Разрешить восстановление USB";
                 control.BackColor=on ? Color.Firebrick : Teal;

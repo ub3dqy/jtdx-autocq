@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.60 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.61 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -106,7 +106,17 @@ If you tune to another frequency, transmit or enable Split, AutoCQ cancels the s
 4. If CAT stops responding, AutoCQ checks several times, stops automation and requests one port reset. After a loss during TX it waits at least 195 seconds unless RX is confirmed. An active TX indication blocks the reset. If TX sticks, use your independent stop immediately.
 5. To reconnect manually, take control on the [panel](https://ub3dqy.com/en/account/remote/). Stop AutoCQ and verify RX. After STOP take control again. Choose **USB connection → Reconnect USB**. CAT and audio will drop briefly.
 
-**After reconnecting** wait for confirmation and check decoding in JTDX. You may need to reconnect browser audio. AutoCQ stays stopped. If JTDX closed, prepare again and launch it through LogHX. AutoCQ leaves LogHX running and never launches JTDX directly.
+**If OmniRig itself freezes**
+
+If OmniRig fails to respond within 12 seconds, AutoCQ stops the session and requests a fresh receive status from JTDX. If you recently transmitted, the IC‑7300 window shows how much time is left before the port can be reset. To cancel a pending reset, click **«СТОП»** in the main window. Your permission stays in effect for future sessions.
+
+![In this example, 128 seconds remain after TX](docs/ic7300-wait.png)
+
+If OmniRig responds during the wait, AutoCQ checks the connection again first. If OmniRig still fails to respond, AutoCQ asks Windows to reconnect just the saved IC‑7300 USB port once. This requires a fresh receive status from JTDX. AutoCQ cancels the attempt if that status is missing 45 seconds after the wait ends. If there was no recent transmission, those 45 seconds start when AutoCQ detects the freeze.
+
+**After reconnecting**, wait for «USB и CAT в JTDX работают». AutoCQ checks twice that the radio is receiving and the frequencies match. Check that JTDX is decoding signals again. You may need to reconnect browser audio. Automation stays stopped.
+
+If the connection does not recover, check the radio itself for receive mode. If OmniRig is still unresponsive, close JTDX and LogHX, then reopen LogHX. When the frequency returns, click «1. Подготовить» in AutoCQ and launch JTDX from LogHX. AutoCQ never forces station programs to quit.
 
 **Next time you start AutoCQ**, keep the same precautions and run the programs as administrator. Leave automation off while AutoCQ checks the radio, confirms receive mode and compares the frequency in JTDX and OmniRig. Wait for «Восстановление USB включено по сохранённому разрешению». Recovery is now active. Enable website access separately each time you open AutoCQ.
 

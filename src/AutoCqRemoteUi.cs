@@ -206,8 +206,8 @@ namespace JtdxAutoCq
             if (action == "stop")
             {
                 if (cat!=null && !CatNative) cat.Cancel();
-                ++usbEpoch; ++dialEpoch; startupDial=null;
-                if (usb!=null && usb.State=="waiting") usb.Cancel();
+                ++dialEpoch; startupDial=null;
+                CancelUsbWait();
                 EndRemoteRun("СТОП из кабинета.",true);
                 CompleteRemote(cmd.id,"ok");
                 return;
@@ -265,7 +265,6 @@ namespace JtdxAutoCq
             ReadRig(link,cmd,value,deadline);
         }
 
-        readonly object catLock = new object();
         void ReadRig(RemoteLink link, RemoteCommand cmd, int value, long deadline)
         {
             string controller = link.Controller;
@@ -274,16 +273,18 @@ namespace JtdxAutoCq
             int catEpoch=check.Epoch;
             long readStarted=icomClock.ElapsedMilliseconds;
             if (cmd == null) { rigReading = true; rigNext = link.Clock.ElapsedMilliseconds + 8500; }
-            Func<bool> valid = () => !link.Closed && link.Clock.ElapsedMilliseconds < deadline &&
+            var lane=channel;
+            Func<bool> valid = () => !lane.Retired && !link.Closed && link.Clock.ElapsedMilliseconds < deadline &&
                 (cmd == null || !link.Interlocked && link.Controller == controller && remotePending == cmd.id);
             var worker = new Thread((ThreadStart)delegate {
                 RigSnapshot snapshot;
                 try
                 {
-                    lock (catLock) snapshot = new RemoteOmniRig().Execute(name,value,cmd == null ? 0 : cmd.freq,link.Cap,valid);
+                    using (lane.Enter(icomClock)) snapshot = new RemoteOmniRig().Execute(name,value,cmd == null ? 0 : cmd.freq,link.Cap,valid);
                 }
                 catch (Exception) { snapshot = new RigSnapshot(); }
                 OnRemoteUi(link,delegate {
+                    if (lane.Retired) return;
                     if (cmd == null) { rigReading = false; if (UsbBusy) return; }
                     else if (remotePending != cmd.id) return;
                     if (check!=cat || catEpoch!=check.Epoch && (cmd==null || name=="start" || name=="resume"))

@@ -170,8 +170,8 @@ namespace JtdxAutoCq
         void HaltAutomation()
         {
             if (cat != null && !CatNative) cat.Cancel();
-            ++usbEpoch; ++dialEpoch; startupDial=null;
-            if (usb!=null && usb.State=="waiting") usb.Cancel();
+            ++dialEpoch; startupDial=null;
+            CancelUsbWait();
             DisableRemote();
             ++historyStartRequest;
             startingWithHistory = false;

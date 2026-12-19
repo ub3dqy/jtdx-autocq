@@ -101,7 +101,9 @@ After powering on your IC‑7300 from your phone, [let AutoCQ reconnect JTDX](US
 
 ![AutoCQ verified USB-D and FIL1 and returned the dial to 14,074,000 Hz](docs/ic7300-usb.png)
 
-If OmniRig also loses contact with the radio, AutoCQ can try reconnecting its USB port once. Give permission once on the station PC. AutoCQ remembers the radio and its USB port. After restarting, wait until the log confirms USB recovery is active before you start automation. Automation stays stopped after a fault.
+**If OmniRig freezes.** Enable USB recovery once under **«Журнал и дипломы → IC‑7300 · USB и запуск JTDX»**. AutoCQ remembers the radio and port. At startup, wait for the log to confirm recovery is active. If OmniRig fails to respond within 12 seconds, AutoCQ stops automation. Once JTDX reports receive mode, AutoCQ can ask Windows to reconnect the port once. If you recently transmitted, the window shows the remaining wait. Restart automation yourself after checking reception. [How recovery works](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
+
+![Countdown before USB recovery following a transmission](docs/ic7300-wait.png)
 
 To use **Reconnect USB** on your phone, enable remote control separately each time you open AutoCQ.
 
