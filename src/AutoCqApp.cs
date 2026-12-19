@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.64.0")]
-[assembly: AssemblyFileVersion("0.9.64.0")]
+[assembly: AssemblyVersion("0.9.65.0")]
+[assembly: AssemblyFileVersion("0.9.65.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.64";
+        const string ModuleVersion = "0.9.65";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -950,6 +950,7 @@ namespace JtdxAutoCq
         }
         void PrepareConnection()
         {
+            if (repair!=null) throw new InvalidOperationException("Идёт восстановление USB. Для отмены нажмите «СТОП».");
             if (JtdxPatcher.IsRunning()) throw new InvalidOperationException("JTDX уже запущен. Закройте его, нажмите «1. Подготовить», затем запустите JTDX обычным способом. При работе с LogHX используйте его значок в журнале.");
             if (localStandby) throw new InvalidOperationException("Откройте «Питание IC-7300» и дождитесь подтверждения приёма.");
             if (!File.Exists(jtdxPath) || JtdxPatcher.HashFile(jtdxPath) != NativeQueueHash)
@@ -968,6 +969,7 @@ namespace JtdxAutoCq
             client = null; clientId = null; clientVersion = null; bridge.ResetClient(); tail.Reset();
             replayRequested = nativeStatusSeen = false; engine.Waiting.Invalidate(); engine.Cqs.Invalidate();
             hadProcess = false;
+            if (repairBlocked) { StopUsbSession(); repairBlocked=false; }
             PrepareIcom();
             Log("Настройки окна и приоритеты Автовыбора сохранены. «Одиночное QSO» выключено.");
             Log("Подключение подготовлено. Запустите JTDX. При работе с LogHX используйте его значок в журнале.");
@@ -1223,7 +1225,7 @@ namespace JtdxAutoCq
                     if (remote != null) RemoteTick();
                     MeterTick();
                     if (running && settings.Record != null) hadProcess = true;
-                    if (!running && hadProcess)
+                    if (!running && hadProcess && !RepairClosing)
                     {
                         hadProcess = false; StopTraced("JTDX закрыт. Автомат выключен.", false);
                         settings.Restore(); upstream = null; bridge.Upstream = null; bridge.ResetClient(); client = null; clientId = null;
@@ -1281,7 +1283,7 @@ namespace JtdxAutoCq
                 : "Исключения DXCC  ·  " + engine.Options.ExcludedDxcc.Length;
             priorities.Text = engine.Options.PriorityDxcc.Length == 0 ? "Приоритетные DXCC"
                 : "Приоритетные DXCC  ·  " + engine.Options.PriorityDxcc.Length;
-            if (!demo) { open.Enabled = !jtdxPresent && !engine.Armed; restore.Enabled = !jtdxPresent && !engine.Armed; }
+            if (!demo) { open.Enabled = restore.Enabled = !jtdxPresent && !engine.Armed && repair==null; }
             optionsHint.Text = engine.Armed ? "Параметры сеанса можно изменить после его завершения."
                 : !demo && jtdxPresent ? "Для изменения числа повторов 73 и вызовов закройте JTDX. Остальные поля доступны."
                 : "Задайте число повторов 73 и вызовов перед подготовкой JTDX.";
@@ -1324,7 +1326,8 @@ namespace JtdxAutoCq
             if (cat != null && (!engine.Armed || engine.Paused) && !CanStartRadio)
             {
                 sessionInfo.Text="Запуск заблокирован"; sessionInfo.ForeColor=Amber;
-                optionsHint.Text=usb!=null && usb.Fault && CatNative ? usbNote : CatNote;
+                optionsHint.Text=usb!=null && usb.Fault && (CatNative || usb.Busy || repairBlocked) ? usbNote : CatNote;
+                if (usb!=null && (usb.Busy || usb.State=="blocked" || repairBlocked)) status.Text=usbNote;
             }
             ShowMeterInterlock();
             if (queueUiDirty) RefreshQueue();
@@ -1370,6 +1373,10 @@ namespace JtdxAutoCq
                     x.WriteElementString("RadioStartAllowed", (RemoteConnected() && CanStartRadio).ToString());
                     x.WriteElementString("MeterProtection", MeterProtectionEnabled.ToString());
                     x.WriteElementString("MeterTrip", meterHistory.Trip);
+                    x.WriteElementString("ReceiverOvf",meterHistory.Live==null || meterHistory.Live.Ovf<0 ? "unknown" :
+                        meterHistory.Live.Ovf==1 ? "overload" : "clear");
+                    x.WriteElementString("UsbRecovery",usb==null ? "disabled" : usb.State);
+                    x.WriteElementString("UsbStage",usbNote);
                     x.WriteElementString("MeterRxConfirmed", meterHistory.FreshRx(icomClock.ElapsedMilliseconds).ToString());
                     x.WriteElementString("Armed", engine.Armed.ToString());
                     x.WriteElementString("PauseRequested", engine.PauseRequested.ToString());

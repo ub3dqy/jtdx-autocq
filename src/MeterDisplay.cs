@@ -120,7 +120,14 @@ namespace JtdxAutoCq
             double id=live ? IcomMeters.Amps(f.Id) : -1;
             Small(g,385,224,"Vd",Number(vd," В"),(vd-10)/6,Green);
             Small(g,385,261,"Id",Number(id," А"),id/25,Sky);
-            TextAt(g,"Vd   10–16 В      ·      Id   0–25 А",386,297,330,31,15,Soft,false,StringAlignment.Center);
+            if (live && !tx)
+            {
+                if (f.Ovf==1) Box(g,Red,385,296,330,34);
+                TextAt(g,f.Ovf==1 ? "OVF   ·   Перегрузка приёмника" :
+                    f.Ovf==0 ? "OVF   ·   Перегрузки нет" : "OVF   ·   Нет данных",
+                    385,297,330,31,17,f.Ovf==1 ? Color.White : f.Ovf==0 ? Green : Soft,true,StringAlignment.Center);
+            }
+            else TextAt(g,"Vd   10–16 В      ·      Id   0–25 А",386,297,330,31,15,Soft,false,StringAlignment.Center);
 
             bool peak=history.Peak>=0;
             TextAt(g,tx ? "Пики TX" : "Последний TX",17,343,147,43,17,Soft,true);
@@ -134,8 +141,8 @@ namespace JtdxAutoCq
             Box(g,history.Locked ? Red : !live ? Color.FromArgb(85,59,25) : alert ? Red : Card,0,391,740,61);
             if (history.Locked)
             {
-                TextAt(g,"СТОП TX   ·   "+history.Trip,18,391,704,34,19,Color.White,true);
-                TextAt(g,!live || tx ? "Приём не подтверждён! Проверьте TX на трансивере." :
+                TextAt(g,"ТРЕВОГА   ·   "+history.Trip,18,391,704,34,19,Color.White,true);
+                TextAt(g,!live || tx ? "Приём не подтверждён! Если IC-7300 передаёт, снимите TX вручную." :
                     "IC-7300 на приёме. Устраните причину и нажмите «Сбросить защиту».",18,422,704,24,15,Light);
             }
             else if (!live)

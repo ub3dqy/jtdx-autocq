@@ -36,7 +36,7 @@ namespace JtdxAutoCq
 
         void MeterBadge(bool warning,bool lost)
         {
-            string label=meterHistory.Locked ? "Приборы · СТОП TX" : lost ? "Приборы · нет данных" : warning ? "Приборы · тревога" : "Приборы IC-7300";
+            string label=meterHistory.Locked ? "Тревога · проверьте TX" : lost ? "Приборы · нет данных" : warning ? "Приборы · тревога" : "Приборы IC-7300";
             if (meterButton.Text==label) return;
             meterButton.Text=label;
             if (lost || warning) StyleButton(meterButton,Color.FromArgb(156,44,47),Color.White,Color.Salmon);
@@ -108,7 +108,7 @@ namespace JtdxAutoCq
             {
                 if (IsDisposed) return;
                 clear.Text=history.Locked ? "Сбросить защиту" : "Снять отметку";
-                clear.Enabled=history.Locked ? main.demo || main.CanResetMeter : history.CanAcknowledge;
+                clear.Enabled=history.Locked ? (main.demo ? history.Live!=null && !history.Live.Tx : main.CanResetMeter) : history.CanAcknowledge;
                 if (!main.demo) display.Reason=main.meterReason;
                 display.Invalidate();
             }
@@ -120,6 +120,17 @@ namespace JtdxAutoCq
                     Po=114,Swr=22,Alc=0,Comp=0,Vd=150,Id=108 };
                 history.Accept(tx,0,0,t);
                 if (state=="tx") return;
+                if (state=="usb")
+                {
+                    history.LinkLost(1000,true,tx.Hertz);
+                    return;
+                }
+                if (state=="ovf")
+                {
+                    history.Accept(new MeterFrame { Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,
+                        Signal=195,Ovf=1,Vd=155,Id=14 },2000,2000,t.AddSeconds(2));
+                    return;
+                }
                 if (state=="lost")
                 {
                     history.Expire(3200);
@@ -130,7 +141,7 @@ namespace JtdxAutoCq
                 history.Accept(tx,700,700,t.AddSeconds(1));
                 history.TripIfNeeded(701);
                 history.Accept(new MeterFrame { Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,
-                    Signal=143,Vd=157,Id=14 },2000,2000,t.AddSeconds(2));
+                    Signal=143,Ovf=0,Vd=157,Id=14 },2000,2000,t.AddSeconds(2));
             }
         }
     }

@@ -1,0 +1,232 @@
+using System;
+
+namespace JtdxAutoCq
+{
+    public sealed partial class MainForm
+    {
+        StationRepair repair;
+        bool repairBlocked;
+        bool RepairDial { get { return repair!=null && repair.Restarted && usb!=null && usb.State=="checking"; } }
+        bool RepairClosing { get { return repair!=null && repair.Closing; } }
+
+        void RepairNote(string text)
+        {
+            if (usbNote!=text) IcomReport(text);
+        }
+
+        void EndRepair(string reason)
+        {
+            ++usbEpoch; ++usbPollEpoch;
+            if (usb!=null) usb.Fail();
+            repair=null;
+            repairBlocked=true;
+            startupDial=null;
+            ++dialEpoch;
+            if (cat!=null) cat.Cancel();
+            RepairNote(reason+" Автомат выключен.");
+        }
+
+        void BeginRepair(UsbRecovery p,long now)
+        {
+            p.Checking(now);
+            usbFreshAfter=DateTime.UtcNow;
+            replayWanted=true;
+            rigNext=0;
+            nextUsbCheck=p.VerifyAfter;
+            int pid=0;
+            try { pid=StationClients.JtdxPid(jtdxPath); }
+            catch (Exception) { }
+            if (pid<=0 || settings.Record==null)
+            {
+                EndRepair("Не удалось определить подготовленный JTDX. Проверьте запуск через журнал.");
+                return;
+            }
+            repair=new StationRepair(now,pid);
+            repairBlocked=false;
+            p.VerifyUntil=now+110000;
+            RepairNote(repair.Stage);
+        }
+
+        sealed class RepairProbe
+        {
+            internal IcomUsb Target;
+            internal RigSnapshot Radio;
+            internal AudioLink Sound;
+            internal int Status,Pid;
+            internal bool Standard,ErrorClosed,CanBind;
+            internal string Failure;
+        }
+
+        // All device and application operations are off the UI thread. A stopped
+        // or superseded worker cannot close, reopen, or certify another session.
+        void CheckRepair(UsbRecovery p,long now)
+        {
+            var task=repair;
+            if (task==null) return;
+            if (p.State!="checking" || !usbPermission.Saved || !StationIdle || !nativeStatusSeen && !task.Closing && !task.Restarted ||
+                engine.Status!=null && (engine.Status.Watchdog || engine.Status.TxEnabled || engine.Status.Transmitting))
+            { EndRepair("Состояние станции изменилось. Проверьте TX на трансивере."); return; }
+            if (now>=p.VerifyUntil || task.InFlight && now-task.WorkerAt>12000 || channel.TimedOut(now))
+            { EndRepair("Время ожидания истекло. "+task.Stage+" Проверьте OmniRig и JTDX."); return; }
+            if (task.InFlight || now<task.Next || correctingDial || channel.Active || catReading) return;
+            RepairStep step=RepairStep.Observe;
+            if (task.Closing)
+            {
+                step=task.AfterClose(now,!jtdxPresent,true);
+                if (step==RepairStep.Stop) { EndRepair(task.Stage); return; }
+                if (step!=RepairStep.Launch) return;
+                RepairNote(task.Stage);
+            }
+            else if (!jtdxPresent)
+            { EndRepair("JTDX закрыт. Нажмите «Подготовить» и запустите его через журнал."); return; }
+            RunRepairStep(task,p,step,now);
+        }
+
+        void RunRepairStep(StationRepair task,UsbRecovery p,RepairStep step,long now)
+        {
+            int epoch=usbEpoch;
+            var target=usbTarget;
+            var lane=channel;
+            var check=cat;
+            int catEpoch=check==null ? -1 : check.Epoch;
+            var directory=settings.StateDirectory;
+            string path=jtdxPath, profile=settings.IniPath;
+            var result=new RepairProbe();
+            task.WorkerAt=now;
+            task.InFlight=true;
+            Func<bool> valid=()=>!lane.Retired && epoch==usbEpoch && icomClock.ElapsedMilliseconds-now<10000 &&
+                icomClock.ElapsedMilliseconds<p.VerifyUntil && task==repair;
+            IcomWorker(delegate {
+                try
+                {
+                    if (!valid()) return;
+                    var permission=new UsbPermission(directory);
+                    permission.Load();
+                    if (!permission.Matches(target.PermissionKey) || !JtdxOutputRig())
+                        throw new InvalidOperationException("Разрешение USB или профиль OmniRig изменились.");
+                    try { result.Target=IcomUsb.Find(); }
+                    catch (Exception) { if (step!=RepairStep.Observe) throw; }
+                    if (result.Target!=null)
+                    {
+                        if (!target.Same(result.Target)) throw new InvalidOperationException("Обнаружен другой IC-7300 или USB-порт.");
+                        int pid=StationClients.JtdxPid(path);
+                        if (step!=RepairStep.Launch && pid!=task.Pid)
+                            throw new InvalidOperationException("Экземпляр JTDX изменился. Проверьте подключение.");
+                        if (step==RepairStep.Bind)
+                        {
+                            using (lane.Enter(icomClock))
+                                if (valid()) StationClients.ReopenRig(target,valid);
+                        }
+                        else
+                        {
+                            using (lane.Enter(icomClock))
+                            {
+                                if (!valid()) return;
+                                try
+                                {
+                                    result.Status=RemoteOmniRig.Probe();
+                                    if (result.Status==4 && valid())
+                                        result.Radio=new RemoteOmniRig().ConfirmReceive(valid);
+                                }
+                                catch (Exception)
+                                {
+                                    // The port can enumerate before the first valid CI-V reply.
+                                    if (step!=RepairStep.Observe) throw;
+                                    result.Radio=null;
+                                }
+                            }
+                            if (step==RepairStep.Observe)
+                            {
+                                result.CanBind=StationClients.DesktopIdle();
+                                if (result.Radio!=null && result.Radio.Receive && valid())
+                                {
+                                    result.Standard=StationClients.StandardProfile(new IniFile(profile));
+                                    result.Sound=RadioAudio.Check(result.Target.CodecId,pid);
+                                    if (result.Sound==AudioLink.Silent && result.Standard && valid())
+                                        result.ErrorClosed=StationClients.DismissAudioError(pid,valid);
+                                }
+                            }
+                            else
+                            {
+                                if (result.Radio==null || !result.Radio.Receive || !result.Radio.Online || !valid())
+                                    throw new InvalidOperationException("IC-7300 не подтвердил приём. Проверьте TX.");
+                                if (step==RepairStep.Close)
+                                {
+                                    if (RadioAudio.Check(result.Target.CodecId,pid)!=AudioLink.Silent)
+                                        throw new InvalidOperationException("Звуковой сеанс изменился. Перезапуск отменён.");
+                                    StationClients.CloseAudioClient(pid,path,profile,valid);
+                                }
+                                if (step==RepairStep.Launch)
+                                    result.Pid=StationClients.StartAudioClient(path,profile,valid);
+                            }
+                        }
+                    }
+                }
+                catch (InvalidOperationException ex) { result.Failure=ex.Message; }
+                catch (Exception) { result.Failure="Ошибка доступа к OmniRig, USB или JTDX. Проверьте программы и права Windows."; }
+                finally
+                {
+                    IcomReturn(delegate {
+                        if (task!=repair || p!=usb) return;
+                        task.InFlight=false;
+                        if (!valid() || !UsbIdle || p.State!="checking")
+                        { EndRepair("Проверка прервана. Проверьте состояние TX."); return; }
+                        FinishRepairStep(task,p,step,check,catEpoch,result,now);
+                    });
+                }
+            });
+        }
+
+        void FinishRepairStep(StationRepair task,UsbRecovery p,RepairStep step,CatRecovery check,
+            int catEpoch,RepairProbe r,long sample)
+        {
+            long now=icomClock.ElapsedMilliseconds;
+            task.Next=now+1600;
+            if (r.Failure!=null) { EndRepair(r.Failure); return; }
+            if (step==RepairStep.Close) { task.Next=now+400; return; }
+            if (step==RepairStep.Launch)
+            {
+                task.Launched(now,r.Pid);
+                // The old instance has exited cleanly. Retain the prepared UDP
+                // profile and upstream journal while discarding its last packets.
+                hadProcess=true;
+                client=null; clientId=clientVersion=null;
+                bridge.ResetClient(); tail.Reset();
+                replayWanted=true; replayRequested=nativeStatusSeen=false;
+                engine.Waiting.Invalidate(); engine.Cqs.Invalidate();
+                usbFreshAfter=DateTime.UtcNow;
+                if (cat!=null) cat.Reset(false);
+                startupDial=StartupDial.Capture(r.Radio);
+                preparedAt=now; jtdxLaunchAt=0;
+                RepairNote(task.Stage);
+                return;
+            }
+            if (step==RepairStep.Bind)
+            { RepairNote("Проверяю ответ IC-7300 после повторного открытия порта OmniRig."); return; }
+            if (r.ErrorClosed) Log("JTDX · Закрыто сообщение об ошибке SoundInput.");
+            bool rx=now-sample<5500 && r.Radio!=null && r.Radio.Receive && r.Radio.Online && r.Radio.Hertz>0;
+            if (check!=null && check==cat) check.Radio(catEpoch,sample,r.Radio);
+            bool ready=rx && check!=null && check==cat && check.Epoch==catEpoch && RemoteConnected() &&
+                nativeStatusSeen && !StartupBusy && usbLastStatus>usbFreshAfter &&
+                check.Ready(now,(long)engine.Status.Frequency) && r.Radio.Hertz==(long)engine.Status.Frequency;
+            if (r.Status==5 && RemoteConnected()) SendHalt();
+            bool canBind=r.CanBind && p.CanRebind(now) && RemoteConnected() && nativeStatusSeen;
+            var next=task.Decide(now,r.Status,rx,ready,r.Sound,canBind,r.Standard && RemoteConnected(),UsbIdle);
+            if (r.Target==null) task.Stage="Устройство IC-7300 ещё не вернулось в Windows. Проверьте USB.";
+            if (next==RepairStep.Stop) { EndRepair(task.Stage); return; }
+            RepairNote(task.Stage);
+            p.Sample(now,rx,next==RepairStep.Verify,UsbIdle,false);
+            if (p.State=="failed") { EndRepair("Проверка приёма не завершена вовремя."); return; }
+            if (p.State=="recovered")
+            {
+                repair=null;
+                usbTarget=r.Target;
+                remoteRig=r.Radio;
+                nextUsbCheck=now+4000;
+                IcomReport("USB, OmniRig и звук JTDX работают. Приём подтверждён дважды на "+r.Radio.Hertz+" Гц. Автомат выключен.");
+                return;
+            }
+            if (next==RepairStep.Bind || next==RepairStep.Close) RunRepairStep(task,p,next,now);
+        }
+    }
+}

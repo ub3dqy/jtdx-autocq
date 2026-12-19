@@ -26,6 +26,7 @@ static class MeterTests
                 case "2600": return Mode;
                 case "140A": return "140A0089";
                 case "1502": return "15020120";
+                case "1507": return "150700";
                 case "1511": return Power;
                 case "1512": return "15120080";
                 case "1513": return "15130000";
@@ -100,6 +101,16 @@ static class MeterTests
             var f=IcomMeters.Read(radio.Ask);
             Check(!f.Tx && f.Po<0 && f.Swr<0 && f.Alc<0 && f.Comp<0 && f.Mode=="USB" && f.Filter=="FIL2");
             Check(IcomMeters.Strength(f.Signal)==9 && !radio.Reads.Contains("1511") && !radio.Reads.Contains("1512"));
+            Check(f.Ovf==0 && radio.Reads.Contains("1507"));
+        });
+        run("OVF is a read-only RX flag independent from S-unit levels and stale samples",delegate {
+            Check(IcomMeters.Allowed("1507",3) && !IcomMeters.Allowed("150701",1) && !IcomMeters.Allowed("1507",4));
+            var radio=new Fake {Ptt="1C0000"};
+            Check(IcomMeters.Read((cmd,n)=>cmd=="1507" ? "150701" : radio.Ask(cmd,n)).Ovf==1);
+            Check(IcomMeters.Read((cmd,n)=>cmd=="1507" ? "150702" : radio.Ask(cmd,n)).Ovf<0);
+            Check(IcomMeters.Read(radio.Ask,false).Ovf<0);
+            radio=new Fake();
+            Check(IcomMeters.Read(radio.Ask).Ovf<0 && !radio.Reads.Contains("1507"));
         });
         run("Meter slow link keeps Po, SWR and both PTT checks without stale extras",delegate {
             var radio=new Fake();

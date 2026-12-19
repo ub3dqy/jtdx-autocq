@@ -62,7 +62,7 @@ static class ProtectionTests
         }
     }
 
-    static void Mode(string mode,string operation)
+    static void Mode(string mode,string operation,bool lost=false)
     {
         using (var form=new MainForm(true))
         {
@@ -99,9 +99,10 @@ static class ProtectionTests
             Check(Get(form,"meters")==null);
             Call(form,"OnMeterFrame",Tx(65,79),0L,0L,Utc);
             Check(engine.Armed && halt==0);
-            Call(form,"OnMeterFrame",Tx(65,80),1L,1L,Utc);
+            if (lost) Call(form,"LostDuringTx",1L);
+            else Call(form,"OnMeterFrame",Tx(65,80),1L,1L,Utc);
             Check(!engine.Armed && halt==1 && history.Locked && !engine.Paused);
-            Check(engine.Session.StopReason.Contains("КСВ") && !Flag(form,"CanStartRadio"));
+            Check(engine.Session.StopReason.Contains(lost ? "Пропала связь" : "КСВ") && !Flag(form,"CanStartRadio"));
             Check(((AppPreferences)Get(form,"preferences")).IcomTrip==history.Trip);
             if (link!=null) Check(!link.Owned && link.Interlocked && Get(form,"remotePending")==null &&
                 !(bool)Get(form,"startingWithHistory"));
@@ -121,6 +122,40 @@ static class ProtectionTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("USB lost mid TX: persisted lock, HaltTX, no restart in FT8/FT4 including remote and all target modes",delegate {
+            foreach (string mode in new[]{"FT8","FT4"})
+                foreach (string action in new[]{"cq","monitor","awards","expeditions","remote"})
+                    Mode(mode,action,true);
+        });
+        run("Hardware stuck TX even after JTDX RX: alarm survives loss and only fresh hardware RX allows reset",delegate {
+            var h=NewHistory();
+            h.Accept(Rx(),0,0,Utc);
+            Check(!h.LinkLost(1000,false,Dial));
+            h.Accept(Tx(66,0),1200,1200,Utc);
+            Check(h.LinkLost(4300,false,Dial) && h.Locked && !h.LinkLost(4301,true,Dial));
+            Check(!h.CanReset(4302,true) && h.EmergencyFrequency(5300)==0);
+            h.Accept(Tx(65,0),5500,5500,Utc);
+            Check(h.EmergencyFrequency(5510)==Dial && !h.CanReset(5520,true));
+            h.Accept(Rx(),6000,6000,Utc);
+            Check(h.Locked && h.EmergencyFrequency(6300)==0 && h.CanReset(6300,true));
+            h.ResetTrip();
+            Check(h.LinkLost(7000,true,Dial) && !h.CanReset(7100,true));
+        });
+        run("A delayed explicit CAT error at TX must trip even if JTDX already reports RX",delegate {
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                Set(form,"meterProfile",true);
+                Set(form,"cat",new CatRecovery());
+                var h=(MeterHistory)Get(form,"meterHistory");
+                h.Guarding=true;
+                h.Accept(Rx(),0,0,Utc);
+                Call(form,"IcomError","Halt Tx triggered at RX: Rig control error: Rig went offline");
+                Check(!h.Locked);
+                Call(form,"IcomError","Halt Tx triggered at TX: Rig control error: Rig went offline");
+                Check(h.Locked && !Flag(form,"CanResetMeter") && !Flag(form,"CanStartRadio"));
+            }
+        });
         run("Protection persists defaults, custom thresholds and alarm across restart",delegate {
             string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);

@@ -9,7 +9,7 @@ namespace JtdxAutoCq
         internal bool Tx;
         internal int Hertz, Setting;
         internal string Mode, Filter;
-        internal int Signal=-1, Po=-1, Swr=-1, Alc=-1, Comp=-1, Vd=-1, Id=-1;
+        internal int Signal=-1, Ovf=-1, Po=-1, Swr=-1, Alc=-1, Comp=-1, Vd=-1, Id=-1;
     }
 
     internal static class IcomMeters
@@ -20,7 +20,7 @@ namespace JtdxAutoCq
             {
                 case "03": return size==6;
                 case "2600": return size==5;
-                case "1C00": return size==3;
+                case "1C00": case "1507": return size==3;
                 case "140A": case "1502": case "1511": case "1512": case "1513":
                 case "1514": case "1515": case "1516": return size==4;
                 default: return false;
@@ -48,7 +48,15 @@ namespace JtdxAutoCq
                 f.Po=Value(ask,"1511");
                 if (f.Po>0) f.Swr=Value(ask,"1512");
             }
-            else f.Signal=Value(ask,"1502");
+            else
+            {
+                f.Signal=Value(ask,"1502");
+                if (details)
+                {
+                    string ovf=ask("1507",3);
+                    f.Ovf=ovf=="150701" ? 1 : ovf=="150700" ? 0 : -1;
+                }
+            }
             f.Setting=Icom7300.ReadPower(ask);
             string mode=ask("2600",5);
             if (mode==null || mode.Length!=10 || !mode.StartsWith("2600",StringComparison.Ordinal) ||
@@ -149,6 +157,19 @@ namespace JtdxAutoCq
             Trip=Alert;
             tripAt=now;
             tripHertz=Live.Hertz;
+            nextHalt=now+750;
+            return true;
+        }
+
+        internal bool LinkLost(long now,bool transmitting,int dial)
+        {
+            if (Locked || !Guarding || !Limits.StopTx || !transmitting && (Live==null || !Live.Tx))
+                return false;
+            int hz=Live!=null && Live.Tx ? Live.Hertz : dial;
+            Trip=Alert="Пропала связь с IC-7300 во время передачи";
+            Disconnect();
+            tripAt=now;
+            tripHertz=hz;
             nextHalt=now+750;
             return true;
         }

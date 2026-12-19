@@ -23,6 +23,8 @@ $files = @(Get-ChildItem -LiteralPath $source -Filter '*.cs' -File | Sort-Object
 $references = @('/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Xml.dll','/r:System.Core.dll',
     '/r:System.Security.dll','/r:System.Web.Extensions.dll','/r:Microsoft.CSharp.dll','/r:System.Runtime.Serialization.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
 $helper = Join-Path $PSScriptRoot 'Update-AutoCQ.ps1'
+$wpf = Join-Path (Split-Path -Parent $compiler) 'WPF'
+$references += @("/r:$wpf/UIAutomationClient.dll","/r:$wpf/UIAutomationTypes.dll","/r:$wpf/WindowsBase.dll",'/r:System.Management.dll')
 $logReader = Join-Path $build 'LogHxReader.exe'
 & $compiler /nologo /target:exe /platform:x86 /optimize+ /codepage:65001 "/out:$logReader" /r:System.Data.dll /r:System.Core.dll (Join-Path $PSScriptRoot 'tools/LogHxReader.cs')
 if ($LASTEXITCODE -ne 0) { throw 'LogHX reader compilation failed.' }

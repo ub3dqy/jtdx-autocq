@@ -53,6 +53,7 @@ static class RenderScreenshots
                 { "RemoteDemoForm", "remote-demo.png" },
                 { "IcomDemoForm", "ic7300-usb.png" },
                 { "IcomWaitDemoForm", "ic7300-wait.png" },
+                { "IcomRecoveryDemoForm", "ic7300-recovery.png" },
                 { "TraceDemoForm", "session-trace-demo.png" },
                 { "ListeningDemoForm", "listening-demo.png" },
                 { "PropagationDemoForm", "propagation-demo.png" },
@@ -77,7 +78,7 @@ static class RenderScreenshots
                     Save(form,Path.Combine(directory,"ic7300-power.png"));
                 using (var form=(Form)Invoke(main,"LimitsDemoForm"))
                     Save(form,Path.Combine(directory,"ic7300-protection.png"));
-                foreach (string state in new[] {"tx","rx","lost"})
+                foreach (string state in new[] {"tx","rx","lost","ovf","usb"})
                     using (var form=(Form)Invoke(main,"MeterDemoForm",state))
                         Save(form,Path.Combine(directory,"ic7300-meters"+(state=="tx" ? "" : "-"+state)+".png"));
             }
@@ -89,6 +90,8 @@ static class RenderScreenshots
                     Save(form,Path.Combine(directory,"ic7300-usb.png"));
                 using (var form=(Form)Invoke(main,"IcomWaitDemoForm"))
                     Save(form,Path.Combine(directory,"ic7300-wait.png"));
+                using (var form=(Form)Invoke(main,"IcomRecoveryDemoForm"))
+                    Save(form,Path.Combine(directory,"ic7300-recovery.png"));
             }
             return;
         }

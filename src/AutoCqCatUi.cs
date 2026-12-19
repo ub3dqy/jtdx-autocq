@@ -66,6 +66,7 @@ namespace JtdxAutoCq
         void CatFault()
         {
             if (cat == null) return;
+            LostDuringTx(icomClock.ElapsedMilliseconds);
             cat.Invalidate();
             catReadAfter = 0;
             if (catConfirmed) Log("JTDX потерял управление трансивером. Запуск заблокирован.");
@@ -127,7 +128,7 @@ namespace JtdxAutoCq
             }
             // Share the remote and USB readers. Supplement them only when their
             // next poll would delay recovery, or for a local-only installation.
-            if (catReading || rigReading || usbReading || usbRunning || usb!=null && usb.Stalled || correctingDial || PossibleTx ||
+            if (repair!=null || catReading || rigReading || usbReading || usbRunning || usb!=null && usb.Stalled || correctingDial || PossibleTx ||
                 remotePending != null || now < catReadAfter || !check.NeedsRead(now,(long)engine.Status.Frequency)) return;
             catReadAfter = now+2200;
             catReading = true;

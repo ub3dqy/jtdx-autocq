@@ -66,7 +66,27 @@ static class CatRecoveryTests
                 set("correctingDial",false); expect(true);
                 s.Frequency+=55; expect(false);
                 s.Frequency-=55; expect(true);
-                var usb=new UsbRecovery(); set("usb",usb); usb.Sleep(); expect(false);
+                var usb=new UsbRecovery(); set("usb",usb);
+                usb.Checking(-3000);
+                var task=new StationRepair(-4000,15);
+                set("repair",task);
+                var probe=Activator.CreateInstance(typeof(MainForm).GetNestedType("RepairProbe",System.Reflection.BindingFlags.NonPublic),true);
+                Action<string,object> fill=(k,v)=>probe.GetType().GetField(k,flags).SetValue(probe,v);
+                fill("Status",4); fill("Target",new IcomUsb()); fill("Radio",rig);
+                Action<AudioLink> sample=sound=>{
+                    fill("Sound",sound);
+                    call("FinishRepairStep",new object[]{task,usb,RepairStep.Observe,c,c.Epoch,probe,7L});
+                };
+                expect(false);
+                sample(AudioLink.Active); expect(false); // old JTDX status
+                set("usbLastStatus",DateTime.UtcNow);
+                sample(AudioLink.Silent); expect(false);
+                sample(AudioLink.Active); expect(false);
+                sample(AudioLink.Missing); expect(false); // discard the first confirmation
+                sample(AudioLink.Active); expect(false);
+                sample(AudioLink.Active); expect(true);
+                Check(get("repair")==null && usb.State=="recovered");
+                usb.Sleep(); expect(false);
                 set("usb",null); c.Reset(true); expect(false);
             }
         });

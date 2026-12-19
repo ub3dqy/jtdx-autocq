@@ -24,8 +24,9 @@ namespace JtdxAutoCq
         string usbNote = "Восстановление выключено.";
         bool UsbBusy { get { return usbRunning || usb!=null && usb.Busy; } }
         bool PossibleTx { get { return RemoteConnected() && (engine.Status.TxEnabled || engine.Status.Transmitting); } }
-        bool UsbIdle { get { return !engine.Armed && !startingWithHistory && !closeWhenDone && !PossibleTx &&
-            !correctingDial && remotePending==null && (remote==null || !remote.Owned); } }
+        bool StationIdle { get { return !engine.Armed && !startingWithHistory && !closeWhenDone && !PossibleTx &&
+            remotePending==null && (remote==null || !remote.Owned); } }
+        bool UsbIdle { get { return StationIdle && !correctingDial; } }
         bool CanReconnect { get { return usb!=null && !usbRunning && UsbIdle && usb.CanCycle(icomClock.ElapsedMilliseconds) &&
             (usb.State=="ready" || usb.State=="recovered" || usb.State=="failed" || usb.State=="manual"); } }
         string AttenuationFile { get { return Path.Combine(settings.StateDirectory,"ic7300-level.txt"); } }
@@ -36,6 +37,7 @@ namespace JtdxAutoCq
         }
         Form IcomDemoForm() { return new IcomDialog(this,true); }
         Form IcomWaitDemoForm() { return new IcomDialog(this,true,128); }
+        Form IcomRecoveryDemoForm() { return new IcomDialog(this,true,-1); }
 
         void IcomReport(string text)
         {
@@ -164,7 +166,7 @@ namespace JtdxAutoCq
             int baseline=previous.Baseline;
             int expected=previous.Expected;
             var check=cat;
-            if (!RemoteIdle() || !RemoteConnected() || remotePending!=null || UsbBusy || check==null ||
+            if (!RemoteIdle() || !RemoteConnected() || remotePending!=null || UsbBusy && !RepairDial || check==null ||
                 !check.Ready(icomClock.ElapsedMilliseconds,expected) || (long)engine.Status.Frequency!=expected ||
                 !RemoteBands.Allowed(engine.Status.Mode,RemoteBands.Meters,baseline)) return;
             correctingDial=true;
@@ -320,6 +322,8 @@ namespace JtdxAutoCq
         }
         void StopUsbSession()
         {
+            repair=null;
+            repairBlocked=false;
             ++usbEpoch; ++usbPollEpoch; ++dialEpoch;
             startupDial=null;
             stalledChannel=null;
@@ -331,9 +335,11 @@ namespace JtdxAutoCq
         void IcomError(string line)
         {
             if (line.IndexOf("Rig control error:",StringComparison.OrdinalIgnoreCase)<0) return;
+            bool atTx=line.IndexOf("at TX",StringComparison.OrdinalIgnoreCase)>=0;
+            if (atTx && cat!=null) LatchLinkLoss(icomClock.ElapsedMilliseconds,true);
             CatFault();
             if (usb==null) return;
-            if (line.IndexOf("at TX",StringComparison.OrdinalIgnoreCase)>=0)
+            if (atTx)
             {
                 ++usbEpoch;
                 usb.Transmit(icomClock.ElapsedMilliseconds);
@@ -368,8 +374,7 @@ namespace JtdxAutoCq
             StopForRadioFault("OmniRig не отвечает 12 секунд. Автомат остановлен.");
             if (!p.WaitForStalledRig(now))
             {
-                p.Fail();
-                IcomReport("OmniRig не отвечает. Повторный сброс запрещён. Проверьте TX и связь с IC-7300.");
+                EndRepair("OmniRig не отвечает. Повторный сброс запрещён. Проверьте TX и связь с IC-7300.");
                 return;
             }
             stalledChannel=old;
@@ -379,8 +384,11 @@ namespace JtdxAutoCq
 
         void CancelUsbWait()
         {
+            if (repair!=null) { EndRepair("Оператор отменил восстановление связи."); return; }
+            if (usbRunning && usb!=null && usb.State=="cycling")
+            { EndRepair("Запрос Windows уже отправлен. Дальнейшее восстановление отменено."); return; }
             ++usbEpoch;
-            if (usb==null || usb.State!="waiting") return;
+            if (usb==null || usb.State!="waiting" && usb.State!="blocked") return;
             usb.Cancel();
             stalledChannel=null;
             IcomReport("Оператор отменил автоматическое переподключение USB.");
@@ -397,8 +405,7 @@ namespace JtdxAutoCq
             if (p.Expired(now) || !jtdxPresent || !usbPermission.Saved)
             {
                 stalledChannel=null;
-                p.Fail();
-                IcomReport("Нет свежего подтверждения приёма JTDX или разрешения USB. Порт не сброшен.");
+                EndRepair("Нет свежего подтверждения приёма JTDX или разрешения USB. Порт не сброшен.");
                 return;
             }
             if (!stalledChannel.Active)
@@ -424,9 +431,9 @@ namespace JtdxAutoCq
 
         static string OmniRigWaitNote(int seconds)
         {
-            return (seconds>0 ? "OmniRig не отвечает. До конца паузы после TX осталось "+seconds+" с." :
+            return (seconds>0 ? "OmniRig не отвечает. После TX осталось подождать "+seconds+" с. Проверьте TX!" :
                 "OmniRig не отвечает. Жду подтверждения приёма от JTDX.")+
-                " Чтобы отменить переподключение USB, нажмите «СТОП» в главном окне.";
+                "\r\nДля отмены нажмите «СТОП» в главном окне.";
         }
 
         bool CheckOmniRigTimeout(UsbRecovery p,long now)
@@ -448,31 +455,32 @@ namespace JtdxAutoCq
         {
             if (localStandby || powerBusy) return;
             long now=icomClock.ElapsedMilliseconds;
-            if (correctingDial && (!RemoteConnected() || !CatNative || UsbBusy || !RemoteIdle())) ++dialEpoch;
+            if (correctingDial && (!RemoteConnected() || !CatNative || UsbBusy && !RepairDial || !RemoteIdle())) ++dialEpoch;
             if (startupDial!=null)
             {
                 if (jtdxPresent && jtdxLaunchAt==0) jtdxLaunchAt=now;
                 if (startupDial.Ended || now-preparedAt>120000 || jtdxLaunchAt>0 && (!jtdxPresent || now-jtdxLaunchAt>15000) ||
-                    engine.Armed || PossibleTx || remotePending!=null || UsbBusy)
+                    engine.Armed || PossibleTx || remotePending!=null || UsbBusy && !RepairDial)
                 {
                     Log("Пропускаю настройку IC-7300. Проверьте частоту, режим и фильтр перед передачей.");
                     startupDial=null;
                 }
-                else if (startupDial.Due(now) && RemoteConnected() && cat!=null &&
+                else if (startupDial.Due(now) && (repair==null || !repair.InFlight) && RemoteConnected() && cat!=null &&
                     cat.Ready(now,startupDial.Expected)) RestoreStartup(startupDial);
             }
             var p=usb;
             if (p==null) { TryRestoreUsb(now); return; }
+            if (repair!=null) { CheckRepair(p,now); return; }
+            if (repairBlocked) return;
             if (usbRunning && now-usbCycleSince>20000 && p.State=="cycling")
             {
-                ++usbEpoch;
-                p.Fail();
-                IcomReport("Windows не завершила запрос USB. Повторный сброс заблокирован.");
+                EndRepair("Windows не завершила запрос USB. Повторный сброс заблокирован.");
+                return;
             }
-            if (p.State=="checking" && now>=p.VerifyUntil)
+            if ((p.State=="waiting" || p.State=="blocked") && !p.Stalled)
             {
-                p.Fail();
-                IcomReport("Проверьте CAT и приём. Если JTDX закрыт, нажмите «Подготовить» и запустите его через LogHX.");
+                int seconds=p.QuietSeconds(now);
+                if (seconds>0) usbNote="Проверьте TX на IC-7300. До проверки USB осталось "+seconds+" с. Для отмены нажмите «СТОП».";
             }
             if (p.Stalled)
             {
@@ -493,9 +501,11 @@ namespace JtdxAutoCq
             var lane=channel;
             IcomWorker(delegate {
                 int status=0;
+                bool changed=false;
                 RigSnapshot proof=null;
                 try
                 {
+                    changed=StationRepair.Changed(target.Arrival,RadioAudio.Arrival(target.CodecId));
                     using(lane.Enter(icomClock))
                     {
                         status=RemoteOmniRig.Probe();
@@ -509,13 +519,28 @@ namespace JtdxAutoCq
                     usbReading=false;
                     long at=icomClock.ElapsedMilliseconds;
                     if (p!=usb || usbRunning || token!=usbPollEpoch || at-now>=6000 || p.Suppressed) return;
+                    // Windows can return the device between polls while JTDX
+                    // still refers to the previous capture session.
+                    if ((changed && !p.Fault || p.State=="blocked" || p.State=="waiting") && RemoteConnected() && nativeStatusSeen)
+                    {
+                        LostDuringTx(at);
+                        if (engine.Armed || startingWithHistory || PossibleTx || remote!=null && remote.Owned)
+                            StopForRadioFault("Обрыв USB IC-7300. Автомат остановлен. Проверьте TX.");
+                        if (status==4 && UsbIdle && (p.QuietSeconds(at)==0 || proof!=null && proof.Online && proof.Receive))
+                        {
+                            p.Begin(at);
+                            if (cat!=null) cat.Reset(false);
+                            catConfirmed=false;
+                            BeginRepair(p,at);
+                            return;
+                        }
+                    }
                     if (status!=4 && check!=null && check==cat) check.Radio(catEpoch,now,null);
                     if (status<3 || status>5)
                     {
                         if (p.State=="waiting" || p.State=="blocked")
                         {
-                            p.Fail();
-                            IcomReport("OmniRig недоступен или порт занят. Сброс USB отменён.");
+                            EndRepair("OmniRig недоступен или порт занят. Сброс USB отменён.");
                         }
                         return;
                     }
@@ -535,9 +560,9 @@ namespace JtdxAutoCq
                         }
                         if (p.State=="waiting" || p.State=="blocked")
                         {
-                            if (engine.Armed || startingWithHistory || remote!=null && remote.Owned)
+                            if (engine.Armed || startingWithHistory || PossibleTx || remote!=null && remote.Owned)
                                 StopForRadioFault("Нет ответа IC-7300. Автомат остановлен.");
-                            IcomReport("IC-7300 не отвечает. Перед сбросом USB проверяю состояние передачи.");
+                            IcomReport("IC-7300 не отвечает. Проверьте TX на трансивере! Перед сбросом USB жду приёма.");
                         }
                     }
                     if (attempt && UsbIdle && p.CanCycle(at)) CycleUsb(null);
@@ -548,7 +573,7 @@ namespace JtdxAutoCq
         DateTime usbFreshAfter, usbLastStatus;
         bool CycleUsb(RemoteLink request,OmniRigChannel stalled=null)
         {
-            if (demo || usb==null || !UsbIdle || usbRunning || !usb.CanCycle(icomClock.ElapsedMilliseconds)) return false;
+            if (demo || usb==null || !RecoveryRx() || usbRunning || !usb.CanCycle(icomClock.ElapsedMilliseconds)) return false;
             var p=usb;
             if (stalled!=null && (request!=null || stalled!=stalledChannel ||
                 !p.FreshRx(icomClock.ElapsedMilliseconds,usbStatusAt,RecoveryRx()))) return false;
@@ -577,6 +602,7 @@ namespace JtdxAutoCq
             checkingPort=true;
             IcomWorker(delegate {
                 string failure=null;
+                bool online=false;
                 try
                 {
                     using(lane.Enter(icomClock))
@@ -587,9 +613,9 @@ namespace JtdxAutoCq
                             throw new InvalidOperationException("Проверьте TX, OmniRig и модель трансивера.");
                         if (status==4)
                         {
-                            if (request==null) throw new InvalidOperationException("CAT уже отвечает. Автоматический сброс отменён.");
-                            var actual=new RemoteOmniRig().Execute("read",0,0,100,valid);
+                            var actual=new RemoteOmniRig().ConfirmReceive(valid);
                             if (!actual.Online || !actual.Receive) throw new InvalidOperationException("Приём не подтверждён.");
+                            online=true;
                         }
                     }
                 }
@@ -602,12 +628,18 @@ namespace JtdxAutoCq
                         usbRunning=false;
                         if (p==usb)
                         {
-                            p.Fail();
-                            IcomReport("Сброс USB отменён. "+(failure ?? "Состояние станции изменилось."));
+                            EndRepair("Сброс USB отменён. "+(failure ?? "Состояние станции изменилось."));
                         }
                         return;
                     }
-                    IssueUsbCycle(p,null,valid);
+                    if (online && request==null)
+                    {
+                        usbRunning=false;
+                        long now=icomClock.ElapsedMilliseconds;
+                        p.Begin(now);
+                        BeginRepair(p,now);
+                    }
+                    else IssueUsbCycle(p,null,valid);
                 });
             });
             return true;
@@ -643,16 +675,11 @@ namespace JtdxAutoCq
                     if (p!=usb || p.State!="cycling") return;
                     if (failure!=null)
                     {
-                        p.Fail();
-                        IcomReport("Сброс USB не подтверждён. "+failure);
+                        EndRepair("Сброс USB не подтверждён. "+failure);
                         return;
                     }
-                    usbFreshAfter=DateTime.UtcNow;
-                    replayWanted=true;
-                    p.Checking(icomClock.ElapsedMilliseconds);
-                    nextUsbCheck=p.VerifyAfter;
-                    rigNext=0;
-                    IcomReport("Windows приняла запрос. Проверяю CAT и JTDX.");
+                    IcomReport("Windows приняла запрос на переподключение USB.");
+                    BeginRepair(p,icomClock.ElapsedMilliseconds);
                 });
             });
         }

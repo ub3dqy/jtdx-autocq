@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Threading;
 
 namespace JtdxAutoCq
 {
@@ -9,7 +10,7 @@ namespace JtdxAutoCq
         long nextMeter, meterOpened, retryMeterDetails;
         OmniRigChannel pendingMeter;
         volatile int meterEpoch;
-        bool meterLost, meterProfile, meterPolling, meterConfirmed;
+        bool meterLost, meterProfile, meterPolling, meterConfirmed, ovfReported;
         string meterReason=MeterDisplay.Waiting;
         const int MeterBudget=1100;
 
@@ -34,14 +35,14 @@ namespace JtdxAutoCq
 
         bool CanResetMeter
         {
-            get { return !engine.Armed && !startingWithHistory && !powerBusy && !UsbBusy &&
+            get { return !engine.Armed && !startingWithHistory && !powerBusy && !UsbBusy && !repairBlocked &&
                 meterHistory.CanReset(icomClock.ElapsedMilliseconds,RemoteIdle()); }
         }
 
         void ShowMeterInterlock()
         {
             if (meterButton==null || !meterHistory.Locked || !meterProfile) return;
-            sessionInfo.Text="Защита TX · СТОП";
+            sessionInfo.Text="Тревога IC-7300";
             sessionInfo.ForeColor=Color.Salmon;
             status.ForeColor=Color.DarkRed;
             status.Text="IC-7300 · "+meterHistory.Trip+"   ·   "+(CanResetMeter ?
@@ -87,6 +88,53 @@ namespace JtdxAutoCq
             if (meters!=null) meters.RefreshMeters();
         }
 
+        void LatchStop(string reason)
+        {
+            ++meterEpoch;
+            preferences.IcomTrip=meterHistory.Trip;
+            meterConfirmed=false;
+            StopForRadioFault(reason);
+            try { preferenceStore.Save(preferences); }
+            catch (Exception) { Log("Не удалось сохранить блокировку TX на случай перезапуска."); }
+            RefreshMeters();
+        }
+
+        bool LostDuringTx(long now) { return LatchLinkLoss(now,false); }
+        bool LatchLinkLoss(long now,bool reportedByJtdx)
+        {
+            var s=engine.Status;
+            if (!meterHistory.LinkLost(now,reportedByJtdx || s!=null && s.Transmitting,s==null ? 0 : (int)s.Frequency)) return false;
+            if (usb!=null) usb.Transmit(now);
+            LatchStop("Защита IC-7300 · "+meterHistory.Trip+". Автомат выключен. Приём не подтверждён. Проверьте TX на аппарате!");
+            return true;
+        }
+
+        long deviceCheckAt;
+        bool deviceChecking;
+        void WatchTxDevice(long now)
+        {
+            var target=usbTarget;
+            if (target==null || deviceChecking || now<deviceCheckAt || !meterHistory.Guarding || meterHistory.Locked ||
+                !(engine.Status!=null && engine.Status.Transmitting || meterHistory.Live!=null && meterHistory.Live.Tx)) return;
+            deviceChecking=true;
+            deviceCheckAt=now+400;
+            int epoch=meterEpoch;
+            ThreadPool.QueueUserWorkItem(delegate {
+                bool lost=false;
+                try
+                {
+                    long current=RadioAudio.Arrival(target.CodecId);
+                    lost=target.Arrival>0 && target.Arrival!=current;
+                }
+                catch (Exception) { }
+                IcomReturn(delegate {
+                    deviceChecking=false;
+                    if (lost && epoch==meterEpoch && target==usbTarget && !MeterSuspended &&
+                        icomClock.ElapsedMilliseconds-now<1200) LatchLinkLoss(icomClock.ElapsedMilliseconds,true);
+                });
+            });
+        }
+
         bool MeterSuspended
         {
             get { return localStandby || powerBusy || UsbBusy || usbRestoring || correctingDial ||
@@ -101,17 +149,16 @@ namespace JtdxAutoCq
             string warning=h.Accept(frame,sample,now,utc);
             if (h.Last!=sample || h.Live!=frame) return;
             meterLost=false;
+            if (!frame.Tx && frame.Ovf>=0 && ovfReported!=(frame.Ovf==1))
+            {
+                ovfReported=frame.Ovf==1;
+                Log(ovfReported ? "IC-7300 · OVF. Перегрузка приёмника на "+frame.Hertz+" Гц. Проверьте ATT и предусилитель." :
+                    "IC-7300 · OVF погас. Перегрузки приёмника нет.");
+            }
             bool managed=engine.Armed || startingWithHistory || PossibleTx;
             if (managed && h.TripIfNeeded(now))
             {
-                ++meterEpoch;
-                preferences.IcomTrip=h.Trip;
-                meterConfirmed=false;
-                string cause="Защита IC-7300 · "+h.Trip+". Автомат остановлен. Проверяю снятие TX.";
-                // Stop first. Persistence, painting and waiting for RX must never delay Halt TX.
-                StopForRadioFault(cause);
-                try { preferenceStore.Save(preferences); }
-                catch (Exception) { Log("Не удалось сохранить блокировку TX на случай перезапуска."); }
+                LatchStop("Защита IC-7300 · "+h.Trip+". Автомат остановлен. Проверяю снятие TX.");
             }
             else if (!h.Locked && warning!="") Log("IC-7300 · "+warning);
             if (h.Locked && !meterConfirmed && h.FreshRx(now))
@@ -128,10 +175,11 @@ namespace JtdxAutoCq
             var h=meterHistory;
             long now=icomClock.ElapsedMilliseconds;
             bool linked=meterProfile && RemoteConnected() && nativeStatusSeen;
+            if (!linked && h.Guarding && !MeterSuspended && !closeWhenDone) LostDuringTx(now);
             h.Guarding=linked && h.Limits.StopTx;
             if (h.Locked && linked && h.RetryHalt(now,PossibleTx)) SendHalt();
             // The form is only a view. Closing or minimizing it must not disarm the guard.
-            bool needed=!closeWhenDone && (meters!=null || h.Guarding || h.Locked);
+            bool needed=!closeWhenDone && (meters!=null || h.Guarding || h.Locked || linked && usb!=null);
             if (!needed || MeterSuspended)
             {
                 if (meterPolling) { ++meterEpoch; meterPolling=false; }
@@ -149,9 +197,14 @@ namespace JtdxAutoCq
                 meterReason=MeterDisplay.Waiting;
                 RefreshMeters();
             }
-            if (!meterLost && (h.Expire(now) || h.Live==null && now-meterOpened>=MeterHistory.StaleMs))
+            WatchTxDevice(now);
+            if (!meterLost && (h.Live!=null ? now-h.Last>=MeterHistory.StaleMs : now-meterOpened>=MeterHistory.StaleMs))
             {
-                if (h.Last>=0 || h.Guarding) Log("IC-7300 · Нет свежих показаний приборов. Проверьте CAT.");
+                bool tripped=LostDuringTx(now);
+                h.Expire(now);
+                if (!tripped && usb!=null && !usb.Fault && (engine.Armed || PossibleTx) && h.Last>=0)
+                    StopForRadioFault("Пропали показания IC-7300. Автомат остановлен. Проверьте TX на трансивере.");
+                else if (!tripped && (h.Last>=0 || h.Guarding)) Log("IC-7300 · Нет свежих показаний приборов. Проверьте CAT.");
                 meterLost=true;
                 meterReason="Нет свежих данных. Проверьте IC-7300 и OmniRig Rig 1";
                 RefreshMeters();

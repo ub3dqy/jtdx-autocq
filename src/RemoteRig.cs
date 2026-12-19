@@ -319,6 +319,16 @@ namespace JtdxAutoCq
                 ()=>Icom7300.Run((int)rig.Status,action,value,hz,cap,Query,permitted));
         }
 
+        internal RigSnapshot ConfirmReceive(Func<bool> permitted)
+        {
+            return WithRig(permitted,new RigSnapshot(),delegate {
+                var result=Icom7300.Run((int)rig.Status,"read",0,0,100,Query,permitted);
+                if (!result.Online || !result.Receive || result.Hertz<=0 || !permitted() ||
+                    Query("1C00",3)!="1C0000") return new RigSnapshot();
+                return result;
+            });
+        }
+
         internal MeterFrame ReadMeters(Func<bool> permitted,bool details,int emergencyHz)
         {
             return WithRig<MeterFrame>(permitted,null,delegate {

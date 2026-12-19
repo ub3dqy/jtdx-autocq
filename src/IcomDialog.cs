@@ -34,7 +34,7 @@ namespace JtdxAutoCq
                 Add(new Label {Text="   IC-7300   /   Связь со станцией",BackColor=Color.FromArgb(17,31,53),
                     ForeColor=Color.White,Font=new Font("Segoe UI Semibold",17F),TextAlign=ContentAlignment.MiddleLeft},0,0,658,60);
                 Heading("Если пропадёт связь по USB",78);
-                Add(new Label {Text="Если зависнет OmniRig, AutoCQ остановит автомат и дождётся приёма в JTDX. Затем один раз попробует переподключить USB этого IC-7300 через Windows. Передача сама не возобновится."},26,114,604,64);
+                Add(new Label {Text="AutoCQ остановит автомат, проверит USB и связь через OmniRig. Если звук не вернётся, программа сможет один раз перезапустить JTDX на приёме. При обрыве во время передачи сразу проверьте TX на самом IC-7300."},26,114,604,64);
                 note.ForeColor=Teal;
                 Add(note,26,178,604,48);
                 Add(control,26,231,336,38);
@@ -72,7 +72,7 @@ namespace JtdxAutoCq
                     if (preview) return;
                     if (main.usbPermission.Saved) main.Guard(main.DisableUsb);
                     else if (MessageBox.Show(this,
-                        "Убедитесь, что IC-7300 на приёме, усилитель отключён, Time-Out Timer (CI-V) установлен на 3 минуты и вы можете независимо снять TX. При сбросе прервутся CAT и звук.\r\n\r\nРазрешить автоматическое восстановление USB и при следующих запусках AutoCQ? Отменить разрешение можно кнопкой «Выключить восстановление USB».",
+                        "Убедитесь, что IC-7300 на приёме, усилитель отключён, Time-Out Timer (CI-V) установлен на 3 минуты и вы можете независимо снять TX. При сбросе прервутся CAT и звук.\r\n\r\nПри необходимости AutoCQ повторно применит текущие настройки OmniRig и один раз перезапустит JTDX на приёме. Автомат останется выключенным.\r\n\r\nРазрешить восстановление USB и при следующих запусках AutoCQ?",
                         Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                         main.Guard(main.EnableUsb);
                     RefreshState();
@@ -86,17 +86,21 @@ namespace JtdxAutoCq
             void RefreshState()
             {
                 bool waiting=preview ? previewWait>0 : main.usb!=null && main.usb.Stalled;
-                bool ready=!waiting && (preview || main.cat!=null && main.CanStartRadio);
+                bool checking=preview ? previewWait<0 : main.repair!=null;
+                bool ready=!waiting && !checking && (preview || main.cat!=null && main.CanStartRadio);
                 catState.BackColor=ready ? Color.FromArgb(214,242,231) : Color.FromArgb(255,239,205);
                 catState.ForeColor=ready ? Teal : Color.FromArgb(113,64,6);
                 string summary=preview ? StartupDial.Summary(14074055,14074000) : main.startupSummary;
-                catState.Text=waiting ? "Автомат остановлен. До проверки приёма и совпадения частоты в JTDX и OmniRig запуск заблокирован." :
+                catState.Text=checking ? "Автомат выключен. Для запуска нужны два подтверждения приёма, звука и совпадения частоты в JTDX и на IC-7300." :
+                    !preview && main.repairBlocked ? "Запуск заблокирован. Проверьте TX, затем закройте JTDX. Восстановите связь в OmniRig и нажмите «1. Подготовить»." :
+                    waiting ? "Автомат остановлен. До проверки приёма и совпадения частоты в JTDX и OmniRig запуск заблокирован." :
                     ready && summary!=null && (preview || !main.engine.Armed) ? summary :
                     main.cat==null ? "Для IC-7300 выберите OmniRig Rig 1 в JTDX." :
                     main.engine.Armed && !main.engine.Paused && main.CatNative ? "CAT в JTDX работает. Сеанс идёт." :
                     main.CatNote+(ready ? "" : "\r\nДо проверки связи запуск заблокирован.");
                 bool on=preview || main.usbPermission.Saved;
                 note.Text=previewWait>0 ? OmniRigWaitNote(previewWait) :
+                    previewWait<0 ? "JTDX запущен. Жду новые показания CAT и звука." :
                     preview ? "Восстановление USB включено по сохранённому разрешению. Порт COM5." :
                     !on && !hasRights ? "Для сброса USB запустите AutoCQ, LogHX и JTDX от имени администратора Windows." : main.usbNote;
                 control.Text=on ? "Выключить восстановление USB" : "Разрешить восстановление USB";

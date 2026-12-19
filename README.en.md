@@ -103,7 +103,11 @@ When finished, stop automation, check that transmission has ended and turn the r
 
 Open **«Приборы IC-7300»** (IC-7300 meters) and select **«Поверх окон»** (Always on top). The panel shows frequency, mode, RX/TX, output (Po) and SWR. Peak readings stay visible on receive.
 
-**Transmit protection** stays active with the panel closed while AutoCQ is connected to JTDX through OmniRig Rig 1. By default, AutoCQ stops TX and automation at SWR 2.0 or above, or after two seconds of zero output. Adjust the limits in **«Настройки защиты»**. [Set limits and reset protection](USER-GUIDE.en.md#ic-7300-transmit-protection)
+**Transmit protection** stays active with the panel closed while AutoCQ is connected to JTDX through OmniRig Rig 1. By default, AutoCQ stops automation and sends a stop request at SWR 2.0 or above, or after two seconds of zero output. Adjust the limits in **«Настройки защиты»**. [Set limits and reset protection](USER-GUIDE.en.md#ic-7300-transmit-protection)
+
+**If USB drops during transmission, check TX on the IC-7300 immediately.** The stop request may never reach the radio. Stop TX manually if it continues. The start lock survives an AutoCQ restart. Remote operation requires an independent way to stop TX.
+
+![The radio has yet to confirm receive after a dropout during TX](docs/ic7300-meters-usb.png)
 
 ![IC-7300 panel during a simulated transmission](docs/ic7300-meters.png)
 
@@ -120,6 +124,10 @@ After powering on your IC‑7300 from your phone, [let AutoCQ reconnect JTDX](US
 **If OmniRig freezes.** Enable USB recovery once under **«Журнал и дипломы → IC‑7300 · USB и запуск JTDX»**. AutoCQ remembers the radio and port. At startup, wait for the log to confirm recovery is active. If OmniRig fails to respond within 12 seconds, AutoCQ stops automation. Once JTDX reports receive mode, AutoCQ can ask Windows to reconnect the port once. If you recently transmitted, the window shows the remaining wait. Restart automation yourself after checking reception. [How recovery works](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
 
 ![Countdown before USB recovery following a transmission](docs/ic7300-wait.png)
+
+**After a USB dropout**, AutoCQ checks the radio itself and the JTDX audio session. With USB recovery enabled, it can reopen the OmniRig port and restart JTDX once on receive if audio fails to return. LogHX stays open. Wait for two matching checks of receive, audio and frequency. Check decoding and the Pwr slider before you restart automation.
+
+![Checking CAT and audio after JTDX restarts](docs/ic7300-recovery.png)
 
 To use **Reconnect USB** on your phone, enable remote control separately each time you open AutoCQ.
 

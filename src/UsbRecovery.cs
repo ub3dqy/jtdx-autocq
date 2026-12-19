@@ -26,6 +26,8 @@ namespace JtdxAutoCq
         {
             return !Suppressed && now>=NextTry && now>=quietUntil && State!="cycling" && State!="checking";
         }
+        internal bool CanRebind(long now)
+        { return State=="checking" && !Suppressed && now>=quietUntil && now<VerifyUntil; }
         internal bool NeedsProof(long now) { return Fault || attempted || now<quietUntil; }
         // A blocked COM call cannot supply the normal three offline samples.
         // Only a previously working session may recover without asking COM.
@@ -65,7 +67,7 @@ namespace JtdxAutoCq
         {
             stalledAt=-1;
             attempted=true;
-            if (Busy) State="manual";
+            if (Busy || State=="blocked") State="manual";
         }
         internal void Begin(long now)
         {

@@ -165,6 +165,7 @@ class AutoCqTests
                 BugReportTests.RunAll(Run);
                 RemoteTests.RunAll(Run);
                 OmniRigHangTests.RunAll(Run);
+            StationRepairTests.RunAll(Run);
                 CatRecoveryTests.RunAll(Run);
                 OperatorToolsTests.RunAll(Run);
                 PauseTests.RunAll(Run);

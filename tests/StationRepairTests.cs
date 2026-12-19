@@ -1,0 +1,100 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Windows.Forms;
+using JtdxAutoCq;
+
+static class StationRepairTests
+{
+    static void Check(bool ok)
+    { if (!ok) throw new Exception("Station repair invariant failed"); }
+
+    internal static void RunAll(Action<string,Action> run)
+    {
+        run("USB dropout: offline OmniRig, lost SoundInput, clean relaunch, two matching hardware and audio replies",delegate {
+            var p=new UsbRecovery();
+            p.Sample(0,true,true,true,false);
+            p.Transmit(1000);
+            p.Sample(2000,false,false,true,false);
+            p.Sample(6000,false,false,true,false);
+            Check(!p.Sample(10000,false,false,true,false) && !p.CanCycle(195999));
+            Check(p.Sample(196000,false,false,true,false));
+            p.Begin(196000);p.Checking(197000);
+            var t=new StationRepair(197000,7);
+            Check(t.Decide(200000,3,false,false,AudioLink.Unknown,true,true,true)==RepairStep.Observe);
+            Check(t.Decide(205000,3,false,false,AudioLink.Unknown,true,true,true)==RepairStep.Bind);
+            Check(t.Decide(207000,3,false,false,AudioLink.Unknown,true,true,true)==RepairStep.Observe);
+            Check(t.Decide(209000,4,true,false,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+            Check(t.Decide(216999,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+            Check(t.Decide(217000,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Close);
+            Check(t.AfterClose(218000,false,true)==RepairStep.Observe);
+            Check(t.AfterClose(220000,true,true)==RepairStep.Launch);
+            t.Launched(220000,9);
+            Check(t.Pid==9 && t.Restarted && !t.Closing);
+            Check(t.Decide(224000,4,true,false,AudioLink.Active,true,true,true)==RepairStep.Observe);
+            for (int n=0;n<2;n++)
+            {
+                long time=226000+n*1800;
+                Check(t.Decide(time,4,true,true,AudioLink.Active,true,true,true)==RepairStep.Verify);
+                p.Sample(time,true,true,true,false);
+                Check((p.State=="recovered")==(n==1));
+            }
+        });
+        run("Recovery never loops JTDX, restarts another PID or overrides close timeout",delegate {
+            var t=new StationRepair(0,7);
+            t.Launched(1000,11);
+            foreach (int time in new[]{5000,18000,32000})
+                Check(t.Decide(time,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+            t=new StationRepair(0,7);
+            t.Pid=99;
+            t.Decide(10,4,true,true,AudioLink.Silent,true,true,true);
+            Check(t.Decide(9000,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Stop);
+            t=new StationRepair(0,7) { Closing=true,CloseAt=1000 };
+            Check(t.AfterClose(17001,true,true)==RepairStep.Stop);
+            Check(t.AfterClose(1200,true,false)==RepairStep.Stop);
+        });
+        run("TX, STOP, missing endpoint, busy rig and missing permission cannot lead to a restart",delegate {
+            var t=new StationRepair(0,7);
+            Check(t.Decide(9000,5,false,false,AudioLink.Active,true,true,true)==RepairStep.Stop);
+            Check(t.Decide(9000,3,false,false,AudioLink.Unknown,true,true,false)==RepairStep.Stop);
+            Check(t.Decide(9000,3,false,false,AudioLink.Unknown,false,true,true)==RepairStep.Observe);
+            Check(t.Decide(10000,2,false,false,AudioLink.Unknown,true,true,true)==RepairStep.Observe);
+            foreach (var link in new[]{AudioLink.Unknown, AudioLink.Missing})
+                Check(t.Decide(30000,4,true,true,link,true,true,true)==RepairStep.Observe);
+            t.Decide(31000,4,true,true,AudioLink.Silent,true,true,true);
+            Check(t.Decide(40000,4,true,true,AudioLink.Silent,true,false,true)==RepairStep.Stop);
+            var u=new UsbRecovery(); u.Transmit(0); u.Checking(160000);
+            Check(!u.CanRebind(194999) && u.CanRebind(195000));
+            u.Cancel();
+            Check(!u.CanRebind(196000));
+        });
+        run("USB device identity, exact COM port and no extra launch arguments",delegate {
+            Check(!StationRepair.Changed(0,8) && !StationRepair.Changed(9,0) && !StationRepair.Changed(8,8) && StationRepair.Changed(8,9));
+            Check(StationClients.PortMatches("COM 3","COM3") && !StationClients.PortMatches("COM 30","COM3"));
+            const string app=@"D:\radio\jtdx.exe";
+            Check(StationClients.DefaultLaunch("\""+app+"\" ",app));
+            Check(!StationClients.DefaultLaunch(app+" --rig-name=Other",app));
+            string file=Path.Combine(TestWorkspace.Create(),"JTDX.ini");
+            File.WriteAllText(file,"[Configuration]\nRig=OmniRig Rig 1\nUDPServer=127.0.0.1\nUDPServerPort=2247\nSoundInName=Mic (USB Audio CODEC )\nSoundOutName=Speakers (USB Audio CODEC )\n");
+            var ini=new IniFile(file);
+            Check(StationClients.StandardProfile(ini));
+            ini.Put("Configuration","SoundInName","default");
+            Check(!StationClients.StandardProfile(ini));
+        });
+        run("Stop cancels active repair and a late worker cannot restart the application",delegate {
+            using(var form=new MainForm(true))
+            {
+                const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+                Func<string,FieldInfo> field=x=>typeof(MainForm).GetField(x,flags);
+                ((Timer)field("timer").GetValue(form)).Stop();
+                var p=new UsbRecovery(); p.Checking(0);
+                field("usb").SetValue(form,p);
+                field("repair").SetValue(form,new StationRepair(0,7) { Closing=true,InFlight=true });
+                int epoch=(int)field("usbEpoch").GetValue(form);
+                typeof(MainForm).GetMethod("CancelUsbWait",flags).Invoke(form,null);
+                Check(field("repair").GetValue(form)==null && p.State=="failed" && (int)field("usbEpoch").GetValue(form)>epoch);
+                Check(!(bool)typeof(MainForm).GetProperty("CanStartRadio",flags).GetValue(form,null));
+            }
+        });
+    }
+}

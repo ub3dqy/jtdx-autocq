@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.64 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.65 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -75,6 +75,10 @@ Start in receive and compare the frequency, mode and filter with the radio. A gr
 
 The S-meter appears on receive. ALC and compression appear on transmit. The right side shows voltage (Vd) and current (Id). When CAT is slow, AutoCQ temporarily skips the extra meters. **«Последний TX»** (Last TX) keeps the time, frequency and highest sampled Po and SWR from the last transmission.
 
+On receive, **OVF** shows whether the IC-7300 detected receiver overload. A red bar indicates overload. «Нет данных» means no reading is available. AutoCQ logs when overload appears and clears. An OVF indication alone cannot explain a USB dropout.
+
+![The IC-7300 has detected receiver overload](docs/ic7300-meters-ovf.png)
+
 ### IC-7300 transmit protection
 
 Protection is on by default when JTDX uses the IC-7300 through OmniRig Rig 1. Keep AutoCQ running. You can close the meter window. Protection covers FT8 and FT4, including calls made manually in JTDX, monitoring, award and expedition searches and sessions started from the website.
@@ -95,7 +99,11 @@ When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs
 
 After fixing the problem, open the meters and click **«Сбросить защиту»** (Reset protection). This button becomes available when the radio confirms receive and JTDX has stopped TX. The lock survives a restart. Start automation again manually.
 
-The meters go blank after three seconds without fresh readings. A missing reply does not count as zero output. Check USB and CAT. If RX is unconfirmed, check the TX indicator on the radio.
+**If the link fails during TX**, AutoCQ requests a stop and locks out new sessions when protection is enabled. Check the TX/RX light on the IC‑7300 immediately. If it is red, stop transmission manually. With USB disconnected the computer may no longer be able to stop TX. Arrange an independent way to stop transmission before operating remotely.
+
+![Reset remains unavailable until the IC-7300 confirms receive](docs/ic7300-meters-usb.png)
+
+The meters go blank after three seconds without fresh readings. A missing reply does not count as zero output. Even if JTDX reports RX, wait for the IC-7300 to confirm receive.
 
 ![No fresh IC-7300 readings](docs/ic7300-meters-lost.png)
 
@@ -167,7 +175,15 @@ If OmniRig fails to respond within 12 seconds, AutoCQ stops the session and requ
 
 If OmniRig responds during the wait, AutoCQ checks the connection again first. If OmniRig still fails to respond, AutoCQ asks Windows to reconnect just the saved IC‑7300 USB port once. This requires a fresh receive status from JTDX. AutoCQ cancels the attempt if that status is missing 45 seconds after the wait ends. If there was no recent transmission, those 45 seconds start when AutoCQ detects the freeze.
 
-**After reconnecting**, wait for «USB и CAT в JTDX работают». AutoCQ checks twice that the radio is receiving and the frequencies match. Check that JTDX is decoding signals again. You may need to reconnect browser audio. Automation stays stopped.
+**After reconnecting**, leave automation off. Follow the steps in «IC-7300 · USB и запуск JTDX» or the AutoCQ log. Your saved USB recovery permission covers the following steps.
+
+1. AutoCQ identifies the returning IC‑7300. If OmniRig responds but the radio does not, AutoCQ may apply the current Rig 1 settings once. The OmniRig window may briefly appear. This requires Rig 2 to be disabled and RTS and DTR to be unused for keying.
+2. Once the IC‑7300 confirms receive, AutoCQ checks both USB Audio CODEC endpoints and the JTDX recording session. It tries to dismiss a SoundInput error with just an OK button. If audio stays closed for eight seconds, AutoCQ can close the prepared JTDX normally and restart it once. LogHX stays open. Multiple instances, special launch options or a dialog requiring your input may need attention.
+3. Wait for **«USB, OmniRig и звук JTDX работают»**. AutoCQ checks radio receive, JTDX CAT, matching frequencies and active audio input twice. Check for new decodes and verify Pwr. If protection tripped, fix the cause and reset the alarm in the meters. Start automation manually.
+
+![Automation remains off after JTDX restarts](docs/ic7300-recovery.png)
+
+**«СТОП»** cancels the remaining steps. Windows may finish a port reset that has already started. If JTDX has closed, use «1. Подготовить» and start JTDX from LogHX again.
 
 If the connection does not recover, check the radio itself for receive mode. If OmniRig is still unresponsive, close JTDX and LogHX, then reopen LogHX. When the frequency returns, click «1. Подготовить» in AutoCQ and launch JTDX from LogHX. AutoCQ never forces station programs to quit.
 

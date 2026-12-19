@@ -44,8 +44,10 @@ namespace JtdxAutoCq
                 power=Number("Выходная мощность Po не выше, %",190,0,99,1,settings.LowPo);
                 delay=Number("Сколько секунд ждать при низкой Po",229,1M,4M,0.5M,settings.DelayMs/1000M);
                 Line("По КСВ защита срабатывает при первом измерении. Для мощности задайте порог по шкале Po. Если оставить 0, защита сработает только при полном пропадании мощности.",23,268,552,62);
-                Line("После остановки проверьте станцию. Сброс доступен только на приёме.",23,329,556,33).ForeColor=Teal;
+                Line("При потере USB сразу проверьте TX на самом трансивере.",23,329,556,33).ForeColor=Color.DarkRed;
                 var defaults=ActionButton("По умолчанию",23,150);
+                var help=ActionButton("Справка",184,114);
+                help.Click+=delegate { main.Guard(()=>OpenGuide("ic7300-protection","защита-передачи-ic-7300")); };
                 defaults.Click+=delegate { enabled.Checked=true; swr.Value=2; power.Value=0; delay.Value=2; };
                 var cancel=ActionButton("Отмена",319,113);
                 cancel.DialogResult=DialogResult.Cancel;
