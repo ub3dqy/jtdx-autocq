@@ -15,17 +15,23 @@ static class RemoteTests
         internal readonly List<string> Writes = new List<string>();
         internal string Mode = "2600010101", Split="0F00", Tx="1C0000", Frequency="0030570300", Power="0051";
         internal bool Dropped, FailReadback;
+        internal string Width="1A0336", DigitalWidth="1A0336";
+        internal Action<string> BeforeQuery;
         internal string Ask(string body,int size)
         {
+            if (BeforeQuery!=null) BeforeQuery(body);
             switch (body)
             {
                 case "2600": return Mode;
+                case "1A03": Check(size==3); return Width;
                 case "0F": return Split;
                 case "1C00": return Tx;
                 case "03": return "03"+Frequency;
                 case "140A": return "140A"+Power;
             }
             Writes.Add(body);
+            if (!FailReadback && body=="2600010101") { Mode=body; Width=DigitalWidth; }
+            if (!FailReadback && body=="1A0336") { Check(Mode=="2600010101"); Width=body; }
             if (!FailReadback && body.StartsWith("05")) Frequency = body.Substring(2);
             if (!FailReadback && body.StartsWith("140A")) Power = body.Substring(4);
             return "FB";
@@ -157,11 +163,11 @@ static class RemoteTests
                 f.Observe(300,dial+55,mode,true);
                 Check(!f.Due(3999) && f.Due(4000) && !f.Due(13000));
                 var rig=new Fake{Frequency=Icom7300.FrequencyBcd(dial+55)};
-                Check(rig.Run("restore55",dial,4,dial+55).Result=="ok" && rig.Writes.Count==1);
+                Check(rig.Run("startup",dial,4,dial+55).Result=="ok" && rig.Writes.Count==1);
                 rig=new Fake{Frequency=Icom7300.FrequencyBcd(dial+5)};
-                Check(rig.Run("restore55",dial,4,dial+5).Result!="ok" && rig.Writes.Count==0);
+                Check(rig.Run("startup",dial,4,dial+5).Result!="ok" && rig.Writes.Count==0);
                 rig=new Fake{Frequency=Icom7300.FrequencyBcd(dial+55), Tx="1C0001"};
-                Check(rig.Run("restore55",dial,4,dial+55).Result!="ok" && rig.Writes.Count==0);
+                Check(rig.Run("startup",dial,4,dial+55).Result!="ok" && rig.Writes.Count==0);
             }
             foreach(int hz in new[]{14074005,14074050,14074555,14073800,7074000})
             {
@@ -175,6 +181,74 @@ static class RemoteTests
             late.Observe(0,7074000,"FT8",true);
             late.Observe(3700,7074055,"FT8",true);
             Check(!late.Due(5000));
+        });
+        run("IC-7300: RS-BA1 USB to FT8/FT4, +55/zero/returned dial, read back FIL1 and never write power",delegate {
+            foreach(int dial in new[]{14074000,7074000,3573000,7047500,14080000})
+            foreach(int offset in new[]{0,55})
+            foreach(string mode in new[]{"2600010001","2600010002","2600010101","2600010103"})
+            foreach(string width in new[]{"1A0334","1A0336","1A0340"})
+            {
+                string ft=RemoteBands.Allowed("FT8",RemoteBands.Meters,dial) ? "FT8" : "FT4";
+                var rig=new Fake{Mode="2600010001",Frequency=Icom7300.FrequencyBcd(dial),Power="0026"};
+                var plan=StartupDial.Capture(rig.Run("read"));
+                Check(plan!=null && plan.Baseline==dial && rig.Writes.Count==0 && !plan.Due(5000));
+                plan.Observe(0,dial+55,ft,true);
+                plan.Observe(140,dial,ft,true);
+                plan.Observe(400,dial+offset,ft,true);
+                Check(!plan.Due(3999) && plan.Due(4000) && plan.Expected==dial+offset);
+                rig.Frequency=Icom7300.FrequencyBcd(plan.Expected);
+                rig.Mode=mode;
+                // USB and USB-D have distinct filter memories.
+                rig.Width=mode=="2600010101" ? width : "1A0336";
+                rig.DigitalWidth=width;
+                var result=rig.Run("startup",plan.Baseline,4,plan.Expected);
+                Check(result.Result=="ok" && result.Data && result.Hertz==dial && rig.Width=="1A0336");
+                var expected=new List<string>();
+                if(mode!="2600010101") expected.Add("2600010101");
+                if(width!="1A0336") expected.Add("1A0336");
+                if(offset!=0) expected.Add("05"+Icom7300.FrequencyBcd(dial));
+                Check(String.Join(",",rig.Writes)==String.Join(",",expected) && rig.Power=="0026");
+            }
+        });
+        run("IC-7300: check width even without a probe, cancel on non-USB, Split, TX or manual tuning",delegate {
+            const int hz=14074000;
+            var f=new StartupDial(hz);
+            f.Observe(0,hz,"FT8",true);
+            Check(f.Due(4000) && f.Expected==hz);
+            f.Observe(4010,hz,"FT8",false);
+            Check(!f.Due(4020));
+            foreach(var bad in new[]{new Fake{Mode="2600000001"},new Fake{Mode="2600010199"},
+                new Fake{Mode="2600010201"},new Fake{Mode="2600010001",Split="0F01"},new Fake{Tx="1C0001"},
+                new Fake{Frequency=Icom7300.FrequencyBcd(hz+55)}})
+                Check(StartupDial.Capture(bad.Run("read"))==null && bad.Writes.Count==0);
+            foreach(int delta in new[]{-55,5,50,54,56,100,125})
+            {
+                var bad=new Fake{Frequency=Icom7300.FrequencyBcd(hz+delta),Mode="2600010001"};
+                Check(bad.Run("startup",hz,4,hz+delta).Result!="ok" && bad.Writes.Count==0);
+            }
+            foreach(string change in new[]{"tx","split","dial","cancel","mode"})
+            {
+                var bad=new Fake{Frequency=Icom7300.FrequencyBcd(hz+55),Mode="2600010001"};
+                int reads=0;
+                bad.BeforeQuery=body=>{
+                    if(body!="2600" || ++reads!=2) return;
+                    if(change=="tx") bad.Tx="1C0001";
+                    if(change=="split") bad.Split="0F01";
+                    if(change=="dial") bad.Frequency=Icom7300.FrequencyBcd(hz+120);
+                    if(change=="cancel") bad.Dropped=true;
+                    if(change=="mode") bad.Mode="2600000001";
+                };
+                Check(bad.Run("startup",hz,4,hz+55).Result!="ok" && bad.Writes.Count==0);
+            }
+        });
+        run("IC-7300: stop after an unconfirmed mode, width or frequency write",delegate {
+            const int hz=7074000;
+            foreach(string failed in new[]{"2600010101","1A0336","05"+Icom7300.FrequencyBcd(hz)})
+            {
+                var rig=new Fake{Frequency=Icom7300.FrequencyBcd(hz+55),Mode="2600010001",DigitalWidth="1A0334"};
+                rig.BeforeQuery=body=>{if(body==failed) rig.FailReadback=true;};
+                Check(rig.Run("startup",hz,4,hz+55).Result!="ok" && rig.Writes[rig.Writes.Count-1]==failed);
+            }
         });
         run("JTDX: explicit minus 22.2 dB maps to 228, never change another output or per-band memory",delegate {
             string path=Path.GetTempFileName();

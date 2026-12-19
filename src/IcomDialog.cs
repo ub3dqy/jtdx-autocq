@@ -39,7 +39,7 @@ namespace JtdxAutoCq
                 Add(control,26,231,336,38);
                 control.FlatStyle=FlatStyle.Flat; control.ForeColor=Color.White;
                 var help=new Button {Text="Справка"};
-                help.Click+=delegate { OpenGuide("cat-jtdx","восстановление-cat-в-jtdx"); };
+                help.Click+=delegate { OpenGuide("ic7300-usb","восстановление-usb-и-запуск-jtdx"); };
                 Add(help,493,231,139,38);
                 Heading("Связь JTDX с трансивером",286);
                 catState.Padding=new Padding(10,6,8,4);
@@ -50,8 +50,8 @@ namespace JtdxAutoCq
                 level.Value=(saved ?? -225)/10m;
                 Add(apply,26,420,415,35); Add(level,449,423,108,32);
                 Add(new Label {Text="дБ"},568,425,50,27);
-                Add(new Label {Text="Укажите проверенное положение ползунка для USB Audio CODEC. Это уровень звука, а RF POWER задаётся отдельно. Без галочки действует настройка JTDX."},26,464,606,62);
-                Add(new Label {Text="При сдвиге на +55 Гц после проверки OmniRig AutoCQ вернёт исходную частоту FT8 или FT4, если подтвердит её до запуска и после него."},26,534,602,49);
+                Add(new Label {Text="Укажите проверенный уровень звука для USB Audio CODEC. Если снять галочку, ползунок Pwr останется под управлением JTDX."},26,460,606,49);
+                Add(new Label {Text="Закройте RS-BA1 через File → Exit. При запуске JTDX на частоте FT8 или FT4 AutoCQ восстановит USB-D, FIL1 и полосу 3,2 кГц. Если частота сместилась на +55 Гц, AutoCQ вернёт её. RF POWER останется прежним."},26,518,606,71);
                 var save=new Button {Text="Сохранить уровень"};
                 var close=new Button {Text="Закрыть",DialogResult=DialogResult.Cancel};
                 Add(save,252,593,223,38); Add(close,493,593,139,38);
@@ -84,10 +84,11 @@ namespace JtdxAutoCq
             }
             void RefreshState()
             {
-                bool ready=!preview && main.cat!=null && main.CanStartRadio;
+                bool ready=preview || main.cat!=null && main.CanStartRadio;
                 catState.BackColor=ready ? Color.FromArgb(214,242,231) : Color.FromArgb(255,239,205);
                 catState.ForeColor=ready ? Teal : Color.FromArgb(113,64,6);
-                catState.Text=preview ? CatRecovery.RetryMessage(1)+"\r\nДо проверки связи запуск заблокирован." :
+                string summary=preview ? StartupDial.Summary(14074055,14074000) : main.startupSummary;
+                catState.Text=ready && summary!=null && (preview || !main.engine.Armed) ? summary :
                     main.cat==null ? "Для IC-7300 выберите OmniRig Rig 1 в JTDX." :
                     main.engine.Armed && !main.engine.Paused && main.CatNative ? "CAT в JTDX работает. Сеанс идёт." :
                     main.CatNote+(ready ? "" : "\r\nДо проверки связи запуск заблокирован.");

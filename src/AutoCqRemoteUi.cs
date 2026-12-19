@@ -117,7 +117,7 @@ namespace JtdxAutoCq
                 armed = engine.Armed, paused = engine.Paused, pausing = engine.PauseRequested, monitor = engine.Monitoring,
                 owned = link.Owned, idle = RemoteIdle(), ready = RemoteReady(link),
                 usb = usb==null ? "disabled" : usb.State, usbCan = CanReconnect,
-                busy = remotePending != null || startingWithHistory || UsbBusy || correctingDial, qso = engine.LoggedCount,
+                busy = remotePending != null || startingWithHistory || UsbBusy || StartupBusy, qso = engine.LoggedCount,
                 queue = engine.Waiting.Rows.Count, seconds = (int)engine.RemainingTime(DateTime.UtcNow).TotalSeconds,
                 rf = remoteRig.Power, cap = link.Cap, rig = remoteRig.Online,
                 canOn = remoteRig.Sleeping && !engine.Armed && !startingWithHistory &&

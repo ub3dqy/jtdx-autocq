@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.58 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.59 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -81,13 +81,22 @@ Start and Resume stay locked on both the PC and the web panel until the checks p
 
 If all three attempts fail, Start stays locked. Check power, USB and OmniRig Rig 1. On the station PC, click the red dot in JTDX, then Retry. If the error persists, click Show Details.
 
-When upgrading to 0.9.58, close JTDX before installing the update. Click «1. Подготовить» in AutoCQ, then launch JTDX as usual. The CAT check requires the updated rc10 add-on.
+Close JTDX before installing the update. Then click «1. Подготовить» in AutoCQ and launch JTDX as usual.
 
 ### USB recovery and JTDX startup
 
-Open **«Журнал и дипломы → IC-7300 · USB и запуск JTDX»**. You can save the Pwr setting independently of USB recovery or the website.
+Open **«Журнал и дипломы → IC-7300 · USB и запуск JTDX»** to see which settings the radio confirmed at startup. The check works without a website account or permission to reset USB.
 
-![USB recovery and JTDX audio level. The values shown are examples](docs/ic7300-usb.png)
+**Switching from RS‑BA1 to FT8 or FT4**
+
+1. Leave the IC‑7300 on receive. In RS‑BA1, clear **Software closing turns OFF the Radio** under **Option → Connect Setting**. If it is already clear, just close the panel with **File → Exit**. The **Connect** button can turn off the radio.
+2. Start LogHX and check that OmniRig Rig 1 sees the IC‑7300. Use USB or USB‑D, turn Split off and tune to a standard FT8 or FT4 dial frequency. For example, use **14.074000 MHz** for FT8 on 20 m. If the previous session left the radio on 14.074055 MHz, return it to the standard frequency once before preparing JTDX.
+3. Click **«1. Подготовить»** (Prepare). Wait for the log entry starting with «IC-7300. Запомнил…» confirming the saved frequency. Within two minutes, open JTDX from LogHX. Leave the radio on receive and give it a few seconds without moving the dial.
+4. AutoCQ checks USB‑D, FIL1 and the 3.2 kHz passband. If JTDX left a **+55 Hz** offset, AutoCQ returns the dial to its original frequency once. It checks the filter even if the dial stayed put. Look for confirmation in the IC‑7300 window or the AutoCQ log.
+
+![Startup results on 20 m. The Pwr setting is an example](docs/ic7300-usb.png)
+
+If you tune to another frequency, transmit or enable Split, AutoCQ cancels the setup. If confirmation is missing, verify the dial, USB‑D and filter on the radio before transmitting. To try again, close JTDX and click «1. Подготовить». The check leaves RF POWER alone and keeps automation off.
 
 **Enable recovery at the station**
 
@@ -108,8 +117,6 @@ The supported IC‑7300 has a CP210x bridge and a USB Audio CODEC on the same in
 **Save the Pwr setting**
 
 With automation stopped, enter a tested level in dB. Tick the checkbox and click **«Сохранить уровень»**. This applies the setting at the next «Подготовить» before JTDX starts. Select the USB Audio CODEC output and disable per-band power memory for TX and Tune in JTDX. Verify the level and ALC locally. The screenshot shows an example. RF POWER is set separately on the radio. Clear the checkbox and save to leave Pwr to JTDX.
-
-**Startup shifts of 55 Hz** can occur during the OmniRig tuning step check. Connect OmniRig before preparing JTDX. AutoCQ records the standard FT8 or FT4 dial frequency and restores it once if the exact +55 Hz probe remains on receive in USB-D with FIL1 and Split off. It leaves other offsets unchanged.
 
 ### Pause after a QSO
 

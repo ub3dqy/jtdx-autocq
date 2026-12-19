@@ -27,7 +27,7 @@ namespace JtdxAutoCq
 
     internal sealed class RigSnapshot
     {
-        internal bool Online, Sleeping, Data, Receive;
+        internal bool Online, Sleeping, Data, Receive, UsbSimplex;
         internal int Hertz, Power = -1;
         internal string Result = "cat";
         internal bool Ready(int hz, int cap)
@@ -37,6 +37,63 @@ namespace JtdxAutoCq
     // OmniRig owns the serial port. Only the fixed operations below are exposed.
     internal static class Icom7300
     {
+        const string DigitalFil1 = "2600010101";
+        const string Width3200 = "1A0336"; // SSB-D passband index 36 (BCD)
+
+        static bool UsbMode(string mode)
+        {
+            return mode != null && mode.Length == 10 &&
+                (mode.StartsWith("26000100",StringComparison.Ordinal) || mode.StartsWith("26000101",StringComparison.Ordinal)) &&
+                (mode.Substring(8) == "01" || mode.Substring(8) == "02" || mode.Substring(8) == "03");
+        }
+
+        static bool StartupRx(int hz, Func<string,int,string> ask, Func<bool> valid)
+        {
+            return valid() && ask("0F",2) == "0F00" && ReadFrequency(ask) == hz &&
+                ask("1C00",3) == "1C0000" && valid();
+        }
+
+        // Local startup only. A mode change selects a different filter memory, so
+        // read its width *after* verifying USB-D/FIL1. Never restore RF POWER.
+        static RigSnapshot RestoreStartup(RigSnapshot s, string mode, int dial,
+            Func<string,int,string> ask, Func<bool> valid)
+        {
+            int current = s.Hertz;
+            s.Result = "stale";
+            if (!s.UsbSimplex || !StartupDial.Standard(dial) ||
+                (current != dial && current != dial + 55) || !valid()) return s;
+
+            if (mode != DigitalFil1)
+            {
+                if (ask("2600",5) != mode || !StartupRx(current,ask,valid)) return s;
+                s.Result = "mode";
+                if (ask(DigitalFil1,1) != "FB" || ask("2600",5) != DigitalFil1) return s;
+            }
+            s.Data = true;
+            s.Result = "width";
+            string width = ask("1A03",3);
+            if (width != Width3200)
+            {
+                int index;
+                if (width.Length != 6 || !width.StartsWith("1A03",StringComparison.Ordinal) ||
+                    !Int32.TryParse(width.Substring(4),NumberStyles.None,CultureInfo.InvariantCulture,out index) ||
+                    index > 40 || ask("2600",5) != DigitalFil1 || !StartupRx(current,ask,valid)) return s;
+                if (ask(Width3200,1) != "FB" || ask("1A03",3) != Width3200) return s;
+            }
+            if (current != dial)
+            {
+                s.Result = "frequency";
+                if (ask("2600",5) != DigitalFil1 || !StartupRx(current,ask,valid) ||
+                    ask("05"+FrequencyBcd(dial),1) != "FB") return s;
+            }
+            s.Result = "check";
+            s.Hertz = ReadFrequency(ask);
+            s.Data = ask("2600",5) == DigitalFil1 && ask("0F",2) == "0F00";
+            if (s.Hertz == dial && s.Data && ask("1A03",3) == Width3200 &&
+                ask("1C00",3) == "1C0000" && valid()) s.Result = "ok";
+            return s;
+        }
+
         internal static string FrequencyBcd(int hz)
         {
             string digits = hz.ToString("D10", CultureInfo.InvariantCulture);
@@ -96,10 +153,13 @@ namespace JtdxAutoCq
             s.Receive = true;
             s.Hertz = ReadFrequency(ask);
             s.Power = ReadPower(ask);
-            s.Data = ask("2600",5) == "2600010101" && ask("0F",2) == "0F00";
+            string mode = ask("2600",5);
+            s.UsbSimplex = UsbMode(mode) && ask("0F",2) == "0F00";
+            s.Data = s.UsbSimplex && mode == DigitalFil1;
             s.Online = true;
             if (action == "read") { s.Result = "ok"; return s; }
             if (s.Hertz != expected || !valid()) { s.Result = "stale"; return s; }
+            if (action == "startup") return RestoreStartup(s,mode,value,ask,valid);
             if (action == "start" || action == "resume")
             {
                 s.Result = s.Ready(expected, cap) && s.Power == value ? "ok" : "check";
@@ -122,18 +182,11 @@ namespace JtdxAutoCq
                 s.Power = ReadPower(ask);
                 s.Result = s.Power == value ? "ok" : "check";
             }
-            if (action == "restore55")
-            {
-                if (!s.Data || s.Hertz != value + 55 || !RemoteBands.Allowed("FT8",RemoteBands.Meters,value)
-                    && !RemoteBands.Allowed("FT4",RemoteBands.Meters,value) || ReadFrequency(ask)!=expected ||
-                    ask("1C00",3)!="1C0000" || !valid()) { s.Result="stale"; return s; }
-                action="band";
-            }
             if (action == "band")
             {
                 if (ask("05"+FrequencyBcd(value),1) != "FB") return new RigSnapshot();
                 s.Hertz = ReadFrequency(ask);
-                s.Data = ask("2600",5) == "2600010101";
+                s.Data = ask("2600",5) == DigitalFil1;
                 s.Result = s.Hertz == value && s.Data ? "ok" : "check";
             }
             return s;

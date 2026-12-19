@@ -96,36 +96,58 @@ namespace JtdxAutoCq
 
     internal sealed class StartupDial
     {
-        int initial;
+        readonly int initial;
         long first=-1;
-        bool shifted, ended;
+        bool shifted, ended, probeClosed;
         internal StartupDial(int hz) { initial=hz; }
+        internal static bool Standard(int hz)
+        {
+            return RemoteBands.Allowed("FT8",RemoteBands.Meters,hz) ||
+                RemoteBands.Allowed("FT4",RemoteBands.Meters,hz);
+        }
+        internal static StartupDial Capture(RigSnapshot radio)
+        {
+            return radio!=null && radio.Online && radio.Receive && radio.UsbSimplex && Standard(radio.Hertz)
+                ? new StartupDial(radio.Hertz) : null;
+        }
         internal int Baseline { get { return initial; } }
+        internal int Expected { get { return shifted ? initial+55 : initial; } }
+        internal bool Ended { get { return ended; } }
         internal bool Observe(long now,int hz,string mode,bool rx)
         {
             if (ended) return false;
+            if (!rx) { ended=true; return false; }
             if (first<0 && (hz<=0 || String.IsNullOrEmpty(mode))) return false;
             if (first<0) first=now;
-            if (!rx || now-first>12000 || !RemoteBands.Allowed(mode,RemoteBands.Meters,initial) ||
+            if (now-first>12000 || !RemoteBands.Allowed(mode,RemoteBands.Meters,initial) ||
                 (hz!=initial && hz!=initial+55))
                 ended=true;
             else if (shifted && hz==initial)
             {
                 // OmniRig can publish +55, baseline, +55 in the first second.
-                // A later return to the dial frequency ends our startup window.
-                if (now-first>1800) ended=true;
+                // A return to the original dial still needs the filter check.
+                // Do not accept another shift after a late return.
+                if (now-first>1800) probeClosed=true;
                 shifted=false;
             }
             else if (hz==initial+55)
             {
-                if (!shifted && now-first>3500) { ended=true; return false; }
+                if (probeClosed || !shifted && now-first>3500) { ended=true; return false; }
                 shifted=true;
                 return true;
             }
             return false;
         }
         internal bool Due(long now)
-        { return !ended && shifted && now-first>=4000 && now-first<=12000; }
+        { return !ended && first>=0 && now-first>=4000 && now-first<=12000; }
+
+        internal static string Summary(int from,int dial)
+        {
+            var ru=System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+            return "При запуске JTDX подтверждены USB-D, FIL1 и полоса 3,2 кГц. " +
+                (from==dial ? "Частота " : "Частота возвращена с "+from.ToString("N0",ru)+" на ")+
+                dial.ToString("N0",ru)+" Гц.";
+        }
     }
 
     internal static class JtdxOutput

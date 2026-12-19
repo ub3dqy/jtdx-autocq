@@ -74,6 +74,7 @@ namespace JtdxAutoCq
         {
             int generation=++dialEpoch;
             startupDial=null;
+            startupSummary=null;
             preparedAt=icomClock.ElapsedMilliseconds;
             jtdxLaunchAt=0;
             try
@@ -96,7 +97,7 @@ namespace JtdxAutoCq
                 try { RemoteOmniRig.VerifyAccess(); }
                 catch (InvalidOperationException ex)
                 {
-                    Log("Не смогу проверить сдвиг +55 Гц. "+ex.Message);
+                    Log("Не смогу проверить режим, фильтр и частоту IC-7300. "+ex.Message);
                     return;
                 }
                 IcomWorker(delegate {
@@ -105,10 +106,17 @@ namespace JtdxAutoCq
                         Func<bool> valid=()=>generation==dialEpoch && icomClock.ElapsedMilliseconds-preparedAt<4500 && !JtdxPatcher.IsRunning();
                         RigSnapshot r;
                         lock(catLock) r=new RemoteOmniRig().Execute("read",0,0,100,valid);
-                        if (!r.Receive || !r.Data || !r.Online || !valid()) return;
+                        var plan=StartupDial.Capture(r);
+                        bool captured=valid();
                         IcomReturn(delegate {
-                            if (generation==dialEpoch && !jtdxPresent && r.Hertz>0)
-                                startupDial=new StartupDial(r.Hertz);
+                            if (generation!=dialEpoch) return;
+                            if (!captured || jtdxPresent || plan==null)
+                            {
+                                Log("IC-7300. Проверка при запуске пропущена. До запуска JTDX нужен приём на частоте FT8 или FT4 в USB либо USB-D без Split.");
+                                return;
+                            }
+                            startupDial=plan;
+                            Log("IC-7300. Запомнил "+plan.Baseline+" Гц. При запуске JTDX проверю USB-D, FIL1 и полосу 3,2 кГц.");
                         });
                     }
                     catch (Exception) { IcomReturn(delegate {
@@ -132,34 +140,68 @@ namespace JtdxAutoCq
                 if (usb!=null) usb.Transmit(now);
                 ++usbEpoch;
             }
+            bool rx=!s.Transmitting && !s.TxEnabled && !s.Watchdog && !engine.Armed;
             if (startupDial!=null)
-                startupDial.Observe(now,(int)s.Frequency,s.Mode,!s.Transmitting && !s.TxEnabled && !engine.Armed);
-            if (correctingDial && (s.Transmitting || s.TxEnabled || (long)s.Frequency!=correctFrom)) ++dialEpoch;
+                startupDial.Observe(now,(int)s.Frequency,s.Mode,rx);
+            // JTDX can report our own return to the dial before the last CAT read.
+            if (correctingDial && (!rx || s.Mode!=correctMode ||
+                ((long)s.Frequency!=correctFrom && (long)s.Frequency!=correctTo))) ++dialEpoch;
         }
 
-        int correctFrom;
-        void RestoreProbeFrequency(StartupDial previous)
+        int correctFrom, correctTo;
+        string correctMode, startupSummary;
+        bool StartupBusy { get { return startupDial!=null || correctingDial; } }
+        void RestoreStartup(StartupDial previous)
         {
             startupDial=null;
             int baseline=previous.Baseline;
-            if (!RemoteIdle() || !RemoteConnected() || remotePending!=null || UsbBusy ||
-                (long)engine.Status.Frequency!=baseline+55) return;
+            int expected=previous.Expected;
+            var check=cat;
+            if (!RemoteIdle() || !RemoteConnected() || remotePending!=null || UsbBusy || check==null ||
+                !check.Ready(icomClock.ElapsedMilliseconds,expected) || (long)engine.Status.Frequency!=expected ||
+                !RemoteBands.Allowed(engine.Status.Mode,RemoteBands.Meters,baseline)) return;
             correctingDial=true;
-            correctFrom=baseline+55;
+            correctFrom=expected;
+            correctTo=baseline;
+            correctMode=engine.Status.Mode;
             int token=++dialEpoch;
-            long until=icomClock.ElapsedMilliseconds+4500;
+            int catEpoch=check.Epoch;
+            long until=icomClock.ElapsedMilliseconds+6500;
             IcomWorker(delegate {
-                bool ok=false;
+                RigSnapshot result=null;
                 try
                 {
-                    Func<bool> valid=()=>dialEpoch==token && icomClock.ElapsedMilliseconds<until;
-                    lock(catLock) ok=new RemoteOmniRig().Execute("restore55",baseline,baseline+55,100,valid).Result=="ok";
+                    Func<bool> valid=()=>dialEpoch==token && check==cat && check.Epoch==catEpoch &&
+                        check.Native(icomClock.ElapsedMilliseconds) && icomClock.ElapsedMilliseconds<until;
+                    lock(catLock)
+                        if (valid() && JtdxOutputRig() && JtdxPatcher.IsRunning())
+                            result=new RemoteOmniRig().Execute("startup",baseline,expected,100,valid);
                 }
                 catch (Exception) { }
                 IcomReturn(delegate {
                     correctingDial=false;
-                    Log(ok ? "После проверки OmniRig частота возвращена с "+(baseline+55)+" на "+baseline+" Гц." :
-                        "После старта JTDX проверьте частоту. Возврат на "+baseline+" Гц не подтверждён.");
+                    if (token!=dialEpoch || check!=cat || check.Epoch!=catEpoch)
+                    {
+                        Log("Проверка IC-7300 прервана. Состояние станции изменилось.");
+                        return;
+                    }
+                    bool ok=result!=null && result.Result=="ok";
+                    check.Radio(catEpoch,icomClock.ElapsedMilliseconds,ok ? result : null);
+                    catReadAfter=0;
+                    if (ok)
+                    {
+                        startupSummary=StartupDial.Summary(expected,baseline);
+                        Log("IC-7300. "+startupSummary);
+                    }
+                    else
+                    {
+                        string why=result==null ? "Нет подтверждения от OmniRig." :
+                            result.Result=="mode" ? "Не подтверждены USB-D и FIL1." :
+                            result.Result=="width" ? "Не подтверждена полоса 3,2 кГц." :
+                            result.Result=="frequency" ? "Не подтверждён возврат частоты." :
+                            "Показания трансивера изменились.";
+                        Log("IC-7300. "+why+" Перед передачей проверьте USB-D, FIL1, 3,2 кГц и "+baseline+" Гц.");
+                    }
                 });
             });
         }
@@ -290,12 +332,18 @@ namespace JtdxAutoCq
         void IcomTick()
         {
             long now=icomClock.ElapsedMilliseconds;
+            if (correctingDial && (!RemoteConnected() || !CatNative || UsbBusy || !RemoteIdle())) ++dialEpoch;
             if (startupDial!=null)
             {
                 if (jtdxPresent && jtdxLaunchAt==0) jtdxLaunchAt=now;
-                if (now-preparedAt>120000 || jtdxLaunchAt>0 && (!jtdxPresent || now-jtdxLaunchAt>15000) ||
-                    engine.Armed || PossibleTx || remotePending!=null || UsbBusy) startupDial=null;
-                else if (startupDial.Due(now) && RemoteConnected()) RestoreProbeFrequency(startupDial);
+                if (startupDial.Ended || now-preparedAt>120000 || jtdxLaunchAt>0 && (!jtdxPresent || now-jtdxLaunchAt>15000) ||
+                    engine.Armed || PossibleTx || remotePending!=null || UsbBusy)
+                {
+                    Log("Пропускаю настройку IC-7300. Проверьте частоту, режим и фильтр перед передачей.");
+                    startupDial=null;
+                }
+                else if (startupDial.Due(now) && RemoteConnected() && cat!=null &&
+                    cat.Ready(now,startupDial.Expected)) RestoreStartup(startupDial);
             }
             var p=usb;
             if (p==null) { TryRestoreUsb(now); return; }

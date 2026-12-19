@@ -61,6 +61,9 @@ static class CatRecoveryTests
                 c.Reply(Answer(c.Poll(3,2,4,false),0x81),5);
                 c.Status(6,s); expect(false);
                 c.Radio(c.Epoch,7,rig); expect(true);
+                set("startupDial",new StartupDial(Dial)); expect(false);
+                set("startupDial",null); set("correctingDial",true); expect(false);
+                set("correctingDial",false); expect(true);
                 s.Frequency+=55; expect(false);
                 s.Frequency-=55; expect(true);
                 var usb=new UsbRecovery(); set("usb",usb); usb.Sleep(); expect(false);

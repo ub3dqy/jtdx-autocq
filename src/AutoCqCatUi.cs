@@ -29,7 +29,7 @@ namespace JtdxAutoCq
         {
             get
             {
-                if (UsbBusy || correctingDial || usb != null && usb.Fault) return false;
+                if (UsbBusy || StartupBusy || usb != null && usb.Fault) return false;
                 return cat == null || RemoteConnected() && nativeStatusSeen &&
                     cat.Ready(icomClock.ElapsedMilliseconds,(long)engine.Status.Frequency) &&
                     !PossibleTx && !engine.Status.Watchdog;
@@ -41,6 +41,7 @@ namespace JtdxAutoCq
             {
                 if (cat == null) return "Проверьте связь с IC-7300.";
                 if (!RemoteConnected()) return "Жду подключения JTDX.";
+                if (StartupBusy && CatNative) return "Проверяю USB-D, FIL1, полосу 3,2 кГц и частоту IC-7300.";
                 return cat.Reason(icomClock.ElapsedMilliseconds,(long)engine.Status.Frequency);
             }
         }
