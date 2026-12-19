@@ -58,6 +58,7 @@ namespace JtdxAutoCq
                 using (var window = new PowerDialog(this)) window.ShowDialog(this);
             }); };
             header.Controls.Add(button);
+            AddMeterButton();
         }
 
         Form PowerDemoForm() { return new PowerDialog(this); }

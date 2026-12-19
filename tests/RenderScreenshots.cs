@@ -75,6 +75,9 @@ static class RenderScreenshots
                 ((Timer)Field(main,"timer")).Stop();
                 using (var form=(Form)Invoke(main,"PowerDemoForm"))
                     Save(form,Path.Combine(directory,"ic7300-power.png"));
+                foreach (string state in new[] {"tx","rx","lost"})
+                    using (var form=(Form)Invoke(main,"MeterDemoForm",state))
+                        Save(form,Path.Combine(directory,"ic7300-meters"+(state=="tx" ? "" : "-"+state)+".png"));
             }
         if (args.Length > 1 && args[1]=="ic7300")
         {

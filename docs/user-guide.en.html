@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.62 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.63 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -34,6 +34,20 @@
 <p><img loading="lazy" src="ic7300-power.png" alt="Power on option when the IC-7300 does not respond"></p>
 <p>To <strong>turn the radio off</strong>, stop automation and check that transmission has ended. Open «Питание IC-7300», click <strong>«Выключить IC-7300»</strong> (Power off) and confirm. Check that the display goes dark. Losing contact with OmniRig alone cannot confirm shutdown.</p>
 <p>If the radio is already on but does not respond, check the USB cable, COM port, CI-V address 94h, 115200 baud and USB Echo Back ON. Click «Проверить» (Check). Power controls are locked while website access is enabled, automation is active, TX is enabled or USB recovery is in progress.</p>
+<h3 id="ic7300-meters">IC-7300 meters</h3>
+<p>Click <strong>«Приборы IC-7300»</strong> (IC-7300 meters) on the right of the main window. On a remote desktop, select <strong>«Поверх окон»</strong> (Always on top) and place the panel next to JTDX. You can use it without a website account. If the button is missing, check the radio model in OmniRig Rig 1 and reopen AutoCQ.</p>
+<p>Start in receive and compare the frequency, mode and filter with the radio. A green <strong>RX</strong> means the radio is receiving. A red <strong>TX</strong> means it is transmitting. The time at the top right shows the latest sample in UTC. During a transmission, watch the two large meters.</p>
+<ul>
+<li><strong>Po</strong> shows output as a percentage on the radio’s meter. <strong>«Установка RF POWER»</strong> shows the power control setting. The two readings can differ.</li>
+<li><strong>КСВ</strong> (SWR) appears during TX when Po is above zero. A dash means no reading. Values above 3.0 appear as “&gt;3,0”.</li>
+</ul>
+<p><img loading="lazy" src="ic7300-meters.png" alt="IC-7300 meters during a transmission on 80 m"></p>
+<p>The S-meter appears on receive. ALC and compression appear on transmit. The right side shows voltage (Vd) and current (Id). When CAT is slow, AutoCQ temporarily skips the extra meters. <strong>«Последний TX»</strong> (Last TX) keeps the time, frequency and highest sampled Po and SWR from the last transmission.</p>
+<p>An <strong>SWR reading of 2.0 or above</strong> triggers a red warning immediately. In USB-D and LSB-D, the panel also warns if the radio is transmitting and Po stays at zero for at least two seconds. AutoCQ logs the event and keeps the warning visible on receive. Once the condition clears, click <strong>«Снять отметку»</strong> (Acknowledge).</p>
+<p><img loading="lazy" src="ic7300-meters-rx.png" alt="High SWR warning still visible on receive"></p>
+<p>If three seconds pass without fresh readings, the meters go blank. Check the power supply, USB and OmniRig. Loss of readings cannot confirm that TX has ended.</p>
+<p><img loading="lazy" src="ic7300-meters-lost.png" alt="Missing readings with the last transmission peaks retained"></p>
+<p>Polling runs only while the panel is open. It reads through OmniRig and may miss brief spikes. It cannot stop transmission. Keep an independent way to stop TX when operating remotely. The scales use the <a href="https://icomuk.co.uk/files/icom/PDF/advancedManuals/IC-7300_ENG_FM_12.pdf#page=161">Icom CI-V table</a> and <a href="https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/ic7300.c">Hamlib data</a>.</p>
 <h3 id="remote">Remote control</h3>
 <p><a href="https://ub3dqy.com/en/account/remote/">IC‑7300 station panel</a></p>
 <p>Leave the station PC and power supply on. Connect the IC‑7300 over USB and disconnect the amplifier. Keep LogHX, JTDX and AutoCQ on the station PC. To listen, open <a href="https://ub3dqy.com/en/account/remote/audio/station/">At the radio</a> on the station PC and enter the separate audio code in the panel's listening section.</p>

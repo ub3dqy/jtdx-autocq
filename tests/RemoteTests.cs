@@ -44,6 +44,7 @@ static class RemoteTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        MeterTests.RunAll(run);
         run("Local power dialog: keep USB asleep until fresh RX, never arm automation on wake",delegate {
             const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
             var radio=new Fake();

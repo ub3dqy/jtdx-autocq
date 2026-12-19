@@ -26,9 +26,9 @@ namespace JtdxAutoCq
             cycle(allowed);
         }
 
-        internal IDisposable Enter(Stopwatch clock)
+        internal IDisposable Enter(Stopwatch clock,int waitMs=1500)
         {
-            if (Retired || !Monitor.TryEnter(gate,1500)) throw new TimeoutException();
+            if (Retired || !Monitor.TryEnter(gate,waitMs)) throw new TimeoutException();
             if (Retired) { Monitor.Exit(gate); throw new OperationCanceledException(); }
             Interlocked.Exchange(ref since,clock.ElapsedMilliseconds);
             return new Lease(this);

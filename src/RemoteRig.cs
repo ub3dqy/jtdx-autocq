@@ -120,7 +120,7 @@ namespace JtdxAutoCq
             return input.Substring(8,input.Length-10);
         }
 
-        static int ReadPower(Func<string,int,string> ask)
+        internal static int ReadPower(Func<string,int,string> ask)
         {
             string value = ask("140A", 4);
             int raw;
@@ -130,7 +130,7 @@ namespace JtdxAutoCq
             return (100*raw + 127)/255;
         }
 
-        static int ReadFrequency(Func<string,int,string> ask)
+        internal static int ReadFrequency(Func<string,int,string> ask)
         {
             string value = ask("03",6);
             if (value.Length != 12 || !value.StartsWith("03",StringComparison.Ordinal)) throw new InvalidOperationException();
@@ -282,7 +282,15 @@ namespace JtdxAutoCq
         { if (number == 1 && Hex(cmd) == expected) received = Hex(reply); }
 
         string Query(string body, int replySize)
+        { return Transfer(body,replySize,false); }
+
+        string MeterQuery(string body, int replySize)
+        { return Transfer(body,replySize,true); }
+
+        string Transfer(string body, int replySize, bool meter)
         {
+            // Only these exact read requests may bypass the receive-only guard.
+            if (meter && !IcomMeters.Allowed(body,replySize)) throw new InvalidOperationException();
             expected = Icom7300.Frame(body);
             byte[] bytes = new byte[expected.Length / 2];
             for (int i=0; i<bytes.Length; ++i) bytes[i] = Convert.ToByte(expected.Substring(2*i,2),16);
@@ -290,12 +298,12 @@ namespace JtdxAutoCq
             // CI-V USB Echo Back ON. For power commands only the echo is expected.
             int size = bytes.Length + (replySize == 0 ? 0 : replySize + 5);
             if (!valid() || (body == "1801" ? (int)rig.Status != 3 :
-                ((int)rig.Status != 4 || (int)rig.Tx != 0x200000))) throw new InvalidOperationException();
+                ((int)rig.Status != 4 || (!meter && (int)rig.Tx != 0x200000)))) throw new InvalidOperationException();
             // Either COM getter above can return after STOP or a USB reset.
             if (!valid()) throw new OperationCanceledException();
             rig.SendCustomCommand(bytes,size,"");
             var clock = Stopwatch.StartNew();
-            while (received == null && clock.ElapsedMilliseconds < 1200)
+            while (received == null && clock.ElapsedMilliseconds < 1200 && (!meter || valid()))
             { Application.DoEvents(); Thread.Sleep(8); }
             if (replySize == 0) return "";
             if (received == null) throw new TimeoutException();
@@ -304,8 +312,17 @@ namespace JtdxAutoCq
 
         internal RigSnapshot Execute(string action, int value, int hz, int cap, Func<bool> permitted)
         {
+            return WithRig(permitted,new RigSnapshot(),
+                ()=>Icom7300.Run((int)rig.Status,action,value,hz,cap,Query,permitted));
+        }
+
+        internal MeterFrame ReadMeters(Func<bool> permitted,bool details)
+        { return WithRig<MeterFrame>(permitted,null,()=>IcomMeters.Read(MeterQuery,details)); }
+
+        T WithRig<T>(Func<bool> permitted,T unavailable,Func<T> operation)
+        {
             VerifyAccess();
-            if (!permitted()) return new RigSnapshot();
+            if (!permitted()) return unavailable;
             valid = permitted;
             object omni = Activator.CreateInstance(Type.GetTypeFromProgID("OmniRig.OmniRigX",true));
             IConnectionPoint cp = null;
@@ -315,11 +332,11 @@ namespace JtdxAutoCq
                 rig = ((dynamic)omni).Rig1;
                 string model = (string)rig.RigType;
                 if (model != "IC-7300-DATA-FIL1" && model != "IC-7300-DATA" && model != "IC-7300")
-                    return new RigSnapshot();
+                    return unavailable;
                 Guid g = typeof(IRemoteRigEvents).GUID;
                 ((IConnectionPointContainer)omni).FindConnectionPoint(ref g,out cp);
                 cp.Advise(this,out cookie);
-                return Icom7300.Run((int)rig.Status,action,value,hz,cap,Query,permitted);
+                return operation();
             }
             finally
             {

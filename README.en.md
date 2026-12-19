@@ -99,6 +99,12 @@ When finished, stop automation, check that transmission has ended and turn the r
 
 ![Power on option when the IC-7300 does not respond](docs/ic7300-power.png)
 
+## IC-7300 desktop meters
+
+Click **«Приборы IC-7300»** (IC-7300 meters) in the main window and select **«Поверх окон»** (Always on top). The panel shows frequency, mode, RX/TX, output (Po) and SWR on your remote desktop. Peak readings stay visible on receive. While open, the panel warns about high SWR and zero output. It does not stop transmission. [Reading the meters and warnings](USER-GUIDE.en.md#ic-7300-meters)
+
+![IC-7300 panel during a simulated transmission](docs/ic7300-meters.png)
+
 ## IC‑7300 station panel
 
 Open the [station panel](https://ub3dqy.com/en/account/remote/) on a phone or computer to see the current DX call, TX state and time remaining. You can start AutoCQ, pause after a QSO, resume or halt TX. With an IC‑7300 you can also turn the radio on or off, change bands and adjust RF POWER. Enable access on the station PC first. [Link your station](USER-GUIDE.en.md#remote-control)

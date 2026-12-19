@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.62 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.63 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -61,6 +61,29 @@ The **«Питание IC-7300»** (IC-7300 power) button appears next to Update
 To **turn the radio off**, stop automation and check that transmission has ended. Open «Питание IC-7300», click **«Выключить IC-7300»** (Power off) and confirm. Check that the display goes dark. Losing contact with OmniRig alone cannot confirm shutdown.
 
 If the radio is already on but does not respond, check the USB cable, COM port, CI-V address 94h, 115200 baud and USB Echo Back ON. Click «Проверить» (Check). Power controls are locked while website access is enabled, automation is active, TX is enabled or USB recovery is in progress.
+
+### IC-7300 meters
+
+Click **«Приборы IC-7300»** (IC-7300 meters) on the right of the main window. On a remote desktop, select **«Поверх окон»** (Always on top) and place the panel next to JTDX. You can use it without a website account. If the button is missing, check the radio model in OmniRig Rig 1 and reopen AutoCQ.
+
+Start in receive and compare the frequency, mode and filter with the radio. A green **RX** means the radio is receiving. A red **TX** means it is transmitting. The time at the top right shows the latest sample in UTC. During a transmission, watch the two large meters.
+
+- **Po** shows output as a percentage on the radio’s meter. **«Установка RF POWER»** shows the power control setting. The two readings can differ.
+- **КСВ** (SWR) appears during TX when Po is above zero. A dash means no reading. Values above 3.0 appear as “>3,0”.
+
+![IC-7300 meters during a transmission on 80 m](docs/ic7300-meters.png)
+
+The S-meter appears on receive. ALC and compression appear on transmit. The right side shows voltage (Vd) and current (Id). When CAT is slow, AutoCQ temporarily skips the extra meters. **«Последний TX»** (Last TX) keeps the time, frequency and highest sampled Po and SWR from the last transmission.
+
+An **SWR reading of 2.0 or above** triggers a red warning immediately. In USB-D and LSB-D, the panel also warns if the radio is transmitting and Po stays at zero for at least two seconds. AutoCQ logs the event and keeps the warning visible on receive. Once the condition clears, click **«Снять отметку»** (Acknowledge).
+
+![High SWR warning still visible on receive](docs/ic7300-meters-rx.png)
+
+If three seconds pass without fresh readings, the meters go blank. Check the power supply, USB and OmniRig. Loss of readings cannot confirm that TX has ended.
+
+![Missing readings with the last transmission peaks retained](docs/ic7300-meters-lost.png)
+
+Polling runs only while the panel is open. It reads through OmniRig and may miss brief spikes. It cannot stop transmission. Keep an independent way to stop TX when operating remotely. The scales use the [Icom CI-V table](https://icomuk.co.uk/files/icom/PDF/advancedManuals/IC-7300_ENG_FM_12.pdf#page=161) and [Hamlib data](https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/ic7300.c).
 
 ### Remote control
 

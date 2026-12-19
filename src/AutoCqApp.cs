@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.62.0")]
-[assembly: AssemblyFileVersion("0.9.62.0")]
+[assembly: AssemblyVersion("0.9.63.0")]
+[assembly: AssemblyFileVersion("0.9.63.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.62";
+        const string ModuleVersion = "0.9.63";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -322,7 +322,9 @@ namespace JtdxAutoCq
             sessionInfo.Font = new Font("Consolas", 13F, FontStyle.Bold);
             header.Controls.Add(sessionInfo);
             AddIcomPowerButton(authorBadge);
-            radio.SetBounds(26, 68, 908, 26);
+            radio.SetBounds(26, 68, meterButton==null ? 908 : 710, 26);
+            radio.AutoEllipsis = true;
+            radio.Anchor=AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             radio.Font = new Font("Segoe UI Semibold", 13F); header.Controls.Add(radio);
             counts.SetBounds(26, 102, 908, 22); counts.ForeColor = Color.FromArgb(193, 209, 224);
             header.Controls.Add(counts);
@@ -1475,6 +1477,7 @@ namespace JtdxAutoCq
         }
         void ClosingForm(object sender, FormClosingEventArgs e)
         {
+            if (meters!=null) meters.Close();
             CancelPowerRequest();
             StopUsbSession();
             DisableRemote();

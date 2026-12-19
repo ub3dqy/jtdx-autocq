@@ -1,17 +1,17 @@
-# AutoCQ 0.9.62
+# AutoCQ 0.9.63
 
 ## Русский
 
-Теперь IC‑7300 можно включать и выключать из главного окна AutoCQ. Оставьте блок питания включённым и USB подключённым. Запустите LogHX с OmniRig Rig 1, откройте AutoCQ и нажмите **«Питание IC-7300» → «Включить IC-7300»**. Когда появится частота и подтверждение приёма, нажмите **«1. Подготовить»** и запустите JTDX из LogHX.
+Откройте **«Приборы IC-7300»** в главном окне. Через удалённый рабочий стол теперь видны частота, режим, фильтр, RX/TX, выходная мощность Po, КСВ, S-метр, ALC, компрессия, напряжение и ток. Панель можно закрепить поверх JTDX. На приёме сохраняются пиковые показания последней передачи.
 
-Кнопка работает без сайта. При включении автомат остаётся остановленным. Перед выключением AutoCQ проверяет приём и запрашивает подтверждение. Частота и RF POWER сохраняются.
+При КСВ от 2,0 или нулевой мощности в течение двух секунд передачи в USB-D или LSB-D появится предупреждение. При потере данных живые шкалы погаснут. Опрос идёт через OmniRig Rig 1 только при открытой панели. Панель не отключает передачу и может пропустить короткие всплески.
 
-Перед обновлением закройте JTDX. [Как управлять питанием](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#питание-ic-7300)
+Перед обновлением остановите автомат и закройте JTDX. [Как открыть панель и читать показания](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.md#приборы-ic-7300)
 
 ## English
 
-You can now turn the IC‑7300 on and off from the AutoCQ main window. Leave the supply on and USB connected. Start LogHX with OmniRig Rig 1, open AutoCQ and select **«Питание IC-7300» → «Включить IC-7300»** (Power on). Once AutoCQ confirms reception and displays the frequency, click **«1. Подготовить»** (Prepare) and start JTDX from LogHX.
+Open **«Приборы IC-7300»** (IC-7300 meters) in the main window. The desktop panel shows frequency, mode, filter, RX/TX, output (Po), SWR, S-meter, ALC, compression, voltage and current. You can keep it above JTDX and see the last transmission’s peak readings after returning to receive.
 
-Local control works offline. Automation stays off. AutoCQ checks receive status and asks for confirmation before shutdown. The power controls leave the dial and RF POWER untouched.
+The panel warns at SWR 2.0 or above and after two seconds of zero output during USB-D or LSB-D transmission. Live meters go blank when readings expire. Polling uses OmniRig Rig 1 only while the window is open. The panel cannot stop transmission and may miss brief spikes.
 
-Close JTDX before updating. [Using the IC‑7300 power controls](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#ic-7300-power)
+Stop automation and close JTDX before updating. [Open the panel and read the meters](https://github.com/ub3dqy/jtdx-autocq/blob/main/USER-GUIDE.en.md#ic-7300-meters)
