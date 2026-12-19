@@ -182,14 +182,66 @@ static class RemoteTests
             late.Observe(3700,7074055,"FT8",true);
             Check(!late.Due(5000));
         });
+        run("IC-7300: Prepare at 14074055, JTDX reports +55, 0, +55, correct exactly once without a power write",delegate {
+            var rig=new Fake{Frequency="5540071400",Power="0026"};
+            var plan=StartupDial.Capture(rig.Run("read"));
+            Check(plan!=null && plan.Baseline==14074000 && plan.Expected==14074055);
+            Check(!plan.Due(8000) && rig.Writes.Count==0);
+            plan.Observe(8100,14074055,"FT8",true);
+            plan.Observe(8186,14074000,"FT8",true);
+            plan.Observe(8466,14074055,"FT8",true);
+            Check(!plan.Due(12099) && plan.Due(12100) && plan.Expected==14074055);
+            var result=rig.Run("startup",plan.Baseline,4,plan.Expected);
+            Check(result.Result=="ok" && result.Hertz==14074000 && result.Data && result.Power==10);
+            Check(rig.Writes.Count==1 && rig.Writes[0]=="050040071400" && rig.Power=="0026");
+        });
+        run("IC-7300: a saved +55 on each FT8/FT4 dial, including JTDX clearing it itself",delegate {
+            foreach(string ft in new[]{"FT8","FT4"})
+            foreach(int band in RemoteBands.Meters)
+            foreach(bool cleared in new[]{false,true})
+            {
+                int dial=RemoteBands.Frequency(ft,band);
+                if(dial==0) continue;
+                var rig=new Fake{Frequency=Icom7300.FrequencyBcd(dial+55)};
+                var plan=StartupDial.Capture(rig.Run("read"));
+                Check(plan!=null && plan.Baseline==dial && plan.Expected==dial+55 && rig.Writes.Count==0);
+                int reported=cleared ? dial : dial+55;
+                rig.Frequency=Icom7300.FrequencyBcd(reported);
+                plan.Observe(10,reported,ft,true);
+                Check(plan.Due(4010) && plan.Expected==reported);
+                var result=rig.Run("startup",plan.Baseline,4,plan.Expected);
+                Check(result.Result=="ok" && result.Hertz==dial && rig.Power=="0051");
+                Check(cleared ? rig.Writes.Count==0 :
+                    rig.Writes.Count==1 && rig.Writes[0]=="05"+Icom7300.FrequencyBcd(dial));
+            }
+        });
+        run("IC-7300: a pre-existing +55 cannot override TX, Split, a different mode or manual tuning",delegate {
+            foreach(var bad in new[]{new Fake{Tx="1C0001"},new Fake{Split="0F01"},new Fake{Mode="2600000001"}})
+            {
+                bad.Frequency=Icom7300.FrequencyBcd(14074055);
+                Check(StartupDial.Capture(bad.Run("read"))==null && bad.Writes.Count==0);
+            }
+            foreach(string change in new[]{"tx","qsy","mode","double","late"})
+            {
+                var rig=new Fake{Frequency=Icom7300.FrequencyBcd(14074055)};
+                var plan=StartupDial.Capture(rig.Run("read"));
+                Check(plan!=null);
+                plan.Observe(0,14074055,"FT8",true);
+                if(change=="late") plan.Observe(2000,14074000,"FT8",true);
+                int hz=change=="qsy" ? 14074054 : change=="double" ? 14074110 : 14074055;
+                plan.Observe(3000,hz,change=="mode" ? "FT4" : "FT8",change!="tx");
+                Check(plan.Ended && !plan.Due(4100) && rig.Writes.Count==0);
+            }
+        });
         run("IC-7300: RS-BA1 USB to FT8/FT4, +55/zero/returned dial, read back FIL1 and never write power",delegate {
             foreach(int dial in new[]{14074000,7074000,3573000,7047500,14080000})
+            foreach(int before in new[]{0,55})
             foreach(int offset in new[]{0,55})
             foreach(string mode in new[]{"2600010001","2600010002","2600010101","2600010103"})
             foreach(string width in new[]{"1A0334","1A0336","1A0340"})
             {
                 string ft=RemoteBands.Allowed("FT8",RemoteBands.Meters,dial) ? "FT8" : "FT4";
-                var rig=new Fake{Mode="2600010001",Frequency=Icom7300.FrequencyBcd(dial),Power="0026"};
+                var rig=new Fake{Mode="2600010001",Frequency=Icom7300.FrequencyBcd(dial+before),Power="0026"};
                 var plan=StartupDial.Capture(rig.Run("read"));
                 Check(plan!=null && plan.Baseline==dial && rig.Writes.Count==0 && !plan.Due(5000));
                 plan.Observe(0,dial+55,ft,true);
@@ -219,11 +271,12 @@ static class RemoteTests
             Check(!f.Due(4020));
             foreach(var bad in new[]{new Fake{Mode="2600000001"},new Fake{Mode="2600010199"},
                 new Fake{Mode="2600010201"},new Fake{Mode="2600010001",Split="0F01"},new Fake{Tx="1C0001"},
-                new Fake{Frequency=Icom7300.FrequencyBcd(hz+55)}})
+                new Fake{Frequency=Icom7300.FrequencyBcd(14070055)}})
                 Check(StartupDial.Capture(bad.Run("read"))==null && bad.Writes.Count==0);
-            foreach(int delta in new[]{-55,5,50,54,56,100,125})
+            foreach(int delta in new[]{-55,5,50,54,56,100,110,125})
             {
                 var bad=new Fake{Frequency=Icom7300.FrequencyBcd(hz+delta),Mode="2600010001"};
+                Check(StartupDial.Capture(bad.Run("read"))==null && bad.Writes.Count==0);
                 Check(bad.Run("startup",hz,4,hz+delta).Result!="ok" && bad.Writes.Count==0);
             }
             foreach(string change in new[]{"tx","split","dial","cancel","mode"})

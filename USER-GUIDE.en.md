@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.59 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.60 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -90,9 +90,9 @@ Open **«Журнал и дипломы → IC-7300 · USB и запуск JTDX�
 **Switching from RS‑BA1 to FT8 or FT4**
 
 1. Leave the IC‑7300 on receive. In RS‑BA1, clear **Software closing turns OFF the Radio** under **Option → Connect Setting**. If it is already clear, just close the panel with **File → Exit**. The **Connect** button can turn off the radio.
-2. Start LogHX and check that OmniRig Rig 1 sees the IC‑7300. Use USB or USB‑D, turn Split off and tune to a standard FT8 or FT4 dial frequency. For example, use **14.074000 MHz** for FT8 on 20 m. If the previous session left the radio on 14.074055 MHz, return it to the standard frequency once before preparing JTDX.
+2. Start LogHX and check that OmniRig Rig 1 sees the IC‑7300. Use USB or USB‑D, turn Split off and tune to a standard FT8 or FT4 dial frequency. If the previous session left the dial **55 Hz high**, you can leave it there. For 20 m FT8, for instance, either **14.074000 MHz** or **14.074055 MHz** will work.
 3. Click **«1. Подготовить»** (Prepare). Wait for the log entry starting with «IC-7300. Запомнил…» confirming the saved frequency. Within two minutes, open JTDX from LogHX. Leave the radio on receive and give it a few seconds without moving the dial.
-4. AutoCQ checks USB‑D, FIL1 and the 3.2 kHz passband. If JTDX left a **+55 Hz** offset, AutoCQ returns the dial to its original frequency once. It checks the filter even if the dial stayed put. Look for confirmation in the IC‑7300 window or the AutoCQ log.
+4. AutoCQ checks USB‑D, FIL1 and the 3.2 kHz passband. If the dial is still exactly 55 Hz high after startup, AutoCQ returns it to the standard frequency once. If JTDX has already corrected the dial, AutoCQ skips that command. Check the IC‑7300 window or the AutoCQ log. In this example you should see **14.074000 MHz**.
 
 ![Startup results on 20 m. The Pwr setting is an example](docs/ic7300-usb.png)
 

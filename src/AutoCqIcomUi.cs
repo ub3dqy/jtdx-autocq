@@ -112,11 +112,13 @@ namespace JtdxAutoCq
                             if (generation!=dialEpoch) return;
                             if (!captured || jtdxPresent || plan==null)
                             {
-                                Log("IC-7300. Проверка при запуске пропущена. До запуска JTDX нужен приём на частоте FT8 или FT4 в USB либо USB-D без Split.");
+                                Log("IC-7300. Проверка при запуске пропущена. Нужен приём в USB или USB-D без Split на частоте FT8 или FT4. Допускается сдвиг +55 Гц.");
                                 return;
                             }
                             startupDial=plan;
-                            Log("IC-7300. Запомнил "+plan.Baseline+" Гц. При запуске JTDX проверю USB-D, FIL1 и полосу 3,2 кГц.");
+                            Log("IC-7300. Запомнил "+r.Hertz+" Гц. "+
+                                (r.Hertz==plan.Baseline ? "" : "Обнаружен сдвиг +55 Гц от "+plan.Baseline+" Гц. ")+
+                                "При запуске JTDX проверю частоту, USB-D, FIL1 и полосу 3,2 кГц.");
                         });
                     }
                     catch (Exception) { IcomReturn(delegate {

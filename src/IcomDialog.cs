@@ -51,7 +51,7 @@ namespace JtdxAutoCq
                 Add(apply,26,420,415,35); Add(level,449,423,108,32);
                 Add(new Label {Text="дБ"},568,425,50,27);
                 Add(new Label {Text="Укажите проверенный уровень звука для USB Audio CODEC. Если снять галочку, ползунок Pwr останется под управлением JTDX."},26,460,606,49);
-                Add(new Label {Text="Закройте RS-BA1 через File → Exit. При запуске JTDX на частоте FT8 или FT4 AutoCQ восстановит USB-D, FIL1 и полосу 3,2 кГц. Если частота сместилась на +55 Гц, AutoCQ вернёт её. RF POWER останется прежним."},26,518,606,71);
+                Add(new Label {Text="Закройте RS-BA1 через File → Exit. При запуске JTDX в FT8 или FT4 AutoCQ восстановит USB-D, FIL1 и полосу 3,2 кГц, а также уберёт сдвиг +55 Гц, даже если он остался с прошлого сеанса. RF POWER останется прежним."},26,518,606,71);
                 var save=new Button {Text="Сохранить уровень"};
                 var close=new Button {Text="Закрыть",DialogResult=DialogResult.Cancel};
                 Add(save,252,593,223,38); Add(close,493,593,139,38);

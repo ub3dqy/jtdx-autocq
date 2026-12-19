@@ -97,7 +97,7 @@ Open the [station panel](https://ub3dqy.com/en/account/remote/) on a phone or co
 
 After powering on your IC‑7300 from your phone, [let AutoCQ reconnect JTDX](USER-GUIDE.en.md#restoring-cat-in-jtdx). If the dot beside the frequency stays red, AutoCQ retries the connection. Start becomes available once JTDX sees the radio, both frequencies match and the station is receiving. You decide when to start.
 
-**Switching from RS‑BA1 to FT8 or FT4.** Close the Icom panel with **File → Exit**, leaving the radio on. Once OmniRig shows the standard dial frequency for your band, click **«1. Подготовить»** (Prepare). Wait for AutoCQ to record the frequency, then start JTDX. AutoCQ restores USB‑D, FIL1 and a 3.2 kHz passband even if RS‑BA1 left the radio in USB. If the startup check moved the dial up by exactly 55 Hz, AutoCQ returns it to the original frequency. RF POWER stays as set. [Step-by-step check](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
+**Switching from RS‑BA1 to FT8 or FT4.** Close the Icom panel with **File → Exit**, leaving the radio on receive. Click **«1. Подготовить»** (Prepare), wait for AutoCQ to record the frequency, then start JTDX. AutoCQ restores USB‑D, FIL1 and a 3.2 kHz passband. It also clears an offset of exactly +55 Hz from the standard dial frequency, even if it dates back to the previous session. For instance, on 20 m FT8 you can leave the dial at 14.074055 MHz. After startup it should read 14.074000 MHz. RF POWER stays as set. [Step-by-step check](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
 
 ![AutoCQ verified USB-D and FIL1 and returned the dial to 14,074,000 Hz](docs/ic7300-usb.png)
 

@@ -96,10 +96,10 @@ namespace JtdxAutoCq
 
     internal sealed class StartupDial
     {
-        readonly int initial;
+        internal const int ProbeHz=55;
         long first=-1;
         bool shifted, ended, probeClosed;
-        internal StartupDial(int hz) { initial=hz; }
+        internal StartupDial(int hz) { Baseline=hz; }
         internal static bool Standard(int hz)
         {
             return RemoteBands.Allowed("FT8",RemoteBands.Meters,hz) ||
@@ -107,11 +107,16 @@ namespace JtdxAutoCq
         }
         internal static StartupDial Capture(RigSnapshot radio)
         {
-            return radio!=null && radio.Online && radio.Receive && radio.UsbSimplex && Standard(radio.Hertz)
-                ? new StartupDial(radio.Hertz) : null;
+            if (radio==null || !radio.Online || !radio.Receive || !radio.UsbSimplex) return null;
+            int hz=radio.Hertz;
+            if (Standard(hz)) return new StartupDial(hz);
+            // JTDX may have left its +55 Hz probe on the radio in the previous session.
+            // Keep the observed frequency separate from the exact FT8/FT4 target.
+            if (hz>ProbeHz && Standard(hz-ProbeHz)) return new StartupDial(hz-ProbeHz) { shifted=true };
+            return null;
         }
-        internal int Baseline { get { return initial; } }
-        internal int Expected { get { return shifted ? initial+55 : initial; } }
+        internal int Baseline { get; private set; }
+        internal int Expected { get { return shifted ? Baseline+ProbeHz : Baseline; } }
         internal bool Ended { get { return ended; } }
         internal bool Observe(long now,int hz,string mode,bool rx)
         {
@@ -119,10 +124,10 @@ namespace JtdxAutoCq
             if (!rx) { ended=true; return false; }
             if (first<0 && (hz<=0 || String.IsNullOrEmpty(mode))) return false;
             if (first<0) first=now;
-            if (now-first>12000 || !RemoteBands.Allowed(mode,RemoteBands.Meters,initial) ||
-                (hz!=initial && hz!=initial+55))
+            if (now-first>12000 || !RemoteBands.Allowed(mode,RemoteBands.Meters,Baseline) ||
+                (hz!=Baseline && hz!=Baseline+ProbeHz))
                 ended=true;
-            else if (shifted && hz==initial)
+            else if (shifted && hz==Baseline)
             {
                 // OmniRig can publish +55, baseline, +55 in the first second.
                 // A return to the original dial still needs the filter check.
@@ -130,7 +135,7 @@ namespace JtdxAutoCq
                 if (now-first>1800) probeClosed=true;
                 shifted=false;
             }
-            else if (hz==initial+55)
+            else if (hz==Baseline+ProbeHz)
             {
                 if (probeClosed || !shifted && now-first>3500) { ended=true; return false; }
                 shifted=true;

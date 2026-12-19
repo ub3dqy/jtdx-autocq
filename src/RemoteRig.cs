@@ -61,7 +61,7 @@ namespace JtdxAutoCq
             int current = s.Hertz;
             s.Result = "stale";
             if (!s.UsbSimplex || !StartupDial.Standard(dial) ||
-                (current != dial && current != dial + 55) || !valid()) return s;
+                (current != dial && current != dial + StartupDial.ProbeHz) || !valid()) return s;
 
             if (mode != DigitalFil1)
             {
