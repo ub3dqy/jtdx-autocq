@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.68 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.69 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -263,6 +263,12 @@ A report your contact sends to another station leaves your RR73 retry in place. 
 Incoming callers are queued automatically. Among stations calling in the same period, those not yet worked on the current band and mode come first. DXCC priorities and queue order then apply.
 
 If a station just selected for calling does not reply, but another station calls you in that receive period, AutoCQ answers the caller. An established report exchange is not interrupted.
+
+If a queued caller sends a report to someone else, **«Занят другой связью»** (Busy with another contact) appears beside the callsign. The caller keeps its place. AutoCQ skips the call or cancels the next report if you have already replied. It can answer another caller, call a priority station or send CQ. Monitoring continues without sending CQ.
+
+The station becomes eligible again when it calls you, calls CQ or sends 73, RR73 or RRR to the other operator. If the station goes quiet, AutoCQ waits for two more opportunities to hear it, about a minute in FT8 or 30 seconds in FT4. Each new report to another operator restarts the wait. Your usual queue expiry time still applies.
+
+![W2ABC keeps first place while AutoCQ answers W3ABC](docs/busy-caller-demo.png)
 
 To add a station yourself, enter its callsign below **«Очередь станций»** (Station queue) and click **«Добавить»** (Add). After the current contact and available incoming callers, AutoCQ calls it directly. It does not wait for a CQ or a new decode from that station. This direct call uses JTDX's current TX period and audio frequency.
 

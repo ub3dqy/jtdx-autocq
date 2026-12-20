@@ -128,6 +128,7 @@ $entries = [ordered]@{
     'docs/ic7300-meters-retry.png' = 'docs/ic7300-meters-retry.png'
     'docs/ic7300-meters-ovf.png' = 'docs/ic7300-meters-ovf.png'
     'docs/autocq-demo.png' = 'docs/autocq-demo.png'
+    'docs/busy-caller-demo.png' = 'docs/busy-caller-demo.png'
     'docs/frequency-stop-demo.png' = 'docs/frequency-stop-demo.png'
     'docs/signoff-retry-demo.png' = 'docs/signoff-retry-demo.png'
     'docs/setup-demo.png' = 'docs/setup-demo.png'

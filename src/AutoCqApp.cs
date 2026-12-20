@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.68.0")]
-[assembly: AssemblyFileVersion("0.9.68.0")]
+[assembly: AssemblyVersion("0.9.69.0")]
+[assembly: AssemblyFileVersion("0.9.69.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.68";
+        const string ModuleVersion = "0.9.69";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -482,7 +482,11 @@ namespace JtdxAutoCq
         }
 
         void OpenGuide()
-        { OpenGuide(false); }
+        {
+            if (lists.SelectedIndex == 0 && engine.Waiting.Rows.Any(row => row.PauseReason == CallerQueue.Busy))
+                OpenGuide("caller-queue", "5-очередь-кого-вызовет-программа");
+            else OpenGuide(false);
+        }
 
         internal static void OpenGuide(bool awards)
         { OpenGuide(awards ? "hamlog-awards" : "", awards ? "поиск-для-дипломов-hamlog" : ""); }

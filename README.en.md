@@ -14,7 +14,7 @@ You could let it work for an hour, answering callers and looking for another sta
 - **Finish the exchange.** AutoCQ repeats the sign-off each time the current station sends another report. When the station goes quiet, it sends the configured number of retries and listens for a reply after each.
 - **Work to a timer.** Finish the current contact and handle available queued callers when time runs out.
 - **Follow your preferences.** Prioritize selected DXCC entities, skip excluded entities and answer new stations first when several call together.
-- **Keep a queue.** Remember callers while you are busy. Manually added callsigns are called directly after the current contact and available incoming callers.
+- **Keep a queue.** If a waiting caller sends a report to another operator, AutoCQ saves the caller’s place and tries again later. [How the queue works](USER-GUIDE.en.md#5-the-station-queue).
 - **Make a manual call while monitoring.** Choose an interesting station outside the target list. After that contact, AutoCQ resumes monitoring with the same settings and time remaining.
 - **Watch for wanted stations.** Match DXCC entities, callsigns and patterns against fresh CQ, 73, RRR or RR73. Return to receive after the contact or attempt limit.
 - **Find stations for HAMLOG awards.** Pick the awards you want and AutoCQ listens for stations that fit their published rules.

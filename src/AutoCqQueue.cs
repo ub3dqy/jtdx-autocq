@@ -122,6 +122,7 @@ namespace JtdxAutoCq
     public sealed class CallerQueue
     {
         public const string NoAnswer = "Нет ответа";
+        public const string Busy = "Занят другой связью";
         public const string ReplyRejected = "Ответ не принят JTDX";
         readonly List<WaitingStation> rows = new List<WaitingStation>();
         readonly Dictionary<string, WaitingStation> heard = new Dictionary<string, WaitingStation>();
@@ -266,7 +267,8 @@ namespace JtdxAutoCq
             }
             row.OwnCall = cached.OwnCall; row.Mode = cached.Mode; row.Frequency = cached.Frequency;
             row.LastHeardUtc = time; row.Decode = cached.Decode; row.Available = true;
-            if (reactivateFailed && decode.IsNew && (acknowledgement || time > row.PausedUtc)) row.PauseReason = null;
+            if (decode.IsNew && (row.PauseReason == Busy ? time >= row.PausedUtc
+                : reactivateFailed && (acknowledgement || time > row.PausedUtc))) row.PauseReason = null;
             Changed();
             return true;
         }
@@ -320,6 +322,24 @@ namespace JtdxAutoCq
             if (index < 0 || next < 0 || next >= rows.Count) return;
             WaitingStation row = rows[index]; rows.RemoveAt(index); rows.Insert(next, row); Changed();
         }
+        internal bool MarkBusy(string call, RadioStatus status, DateTime at)
+        {
+            WaitingStation row = Find(call);
+            if (row == null || !CanReply(row, status) || IsAcknowledgement(row.Decode)
+                || row.LastHeardUtc >= at || row.PausedUtc >= at
+                || !String.IsNullOrEmpty(row.PauseReason) && row.PauseReason != Busy) return false;
+            bool changed = row.PauseReason != Busy;
+            row.PauseReason = Busy;
+            row.PausedUtc = at;
+            Changed();
+            return changed;
+        }
+        internal void ResumeBusy(WaitingStation row)
+        {
+            if (row == null || row.PauseReason != Busy) return;
+            row.PauseReason = null;
+            Changed();
+        }
         public void Pause(string call, string reason, DateTime now)
         {
             WaitingStation row = rows.FirstOrDefault(r => r.Call == Callsign.Clean(call));
@@ -342,7 +362,7 @@ namespace JtdxAutoCq
         {
             WaitingStation row = Find(candidate.Call);
             if (row == null) return true;
-            return row.PauseReason != ReplyRejected
+            return row.PauseReason != Busy && row.PauseReason != ReplyRejected
                 && (row.PauseReason != NoAnswer || candidate.HeardUtc > row.PausedUtc);
         }
         public static bool SamePeriod(WaitingStation row, RadioStatus status)

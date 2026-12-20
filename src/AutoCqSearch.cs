@@ -60,18 +60,10 @@ namespace JtdxAutoCq
                 {decode=decode.Copy();decode.Message=complete.Decode.Message;words=MessageWords(decode);}
             }
             string own = Callsign.Clean(status.DeCall);
-            bool generalCall = words[0] == "CQ" || words[0] == "CQDX" || words[0] == "QRZ";
+            bool generalCall = IsGeneralCall(words);
             int sender = 1;
             string call = null;
-            if (generalCall)
-            {
-                for (int i = 1; i < words.Length && i < 4; i++)
-                {
-                    if (Regex.IsMatch(words[i], @"^[A-R]{2}\d{2}(?:[A-X]{2})?$")) continue;
-                    call = Callsign.Parse(words[i]);
-                    if (call != null) { sender = i; break; }
-                }
-            }
+            if (generalCall) call = GeneralCaller(words, out sender);
             else if (words.Length >= 3)
             {
                 call = Callsign.Parse(words[1]);
@@ -121,7 +113,7 @@ namespace JtdxAutoCq
             {
                 row.Busy = true;
                 row.LastActivityUtc = time;
-                row.Activity = recipient == own ? "Вызывает вас" : "Занят другой связью";
+                row.Activity = recipient == own ? "Вызывает вас" : CallerQueue.Busy;
             }
             else
             {
@@ -134,6 +126,20 @@ namespace JtdxAutoCq
             }
             if (rows.Count > 200) rows.Remove(rows.OrderBy(r => r.HeardUtc).First());
             Changed();
+        }
+
+        internal static bool IsGeneralCall(string[] words)
+        { return words[0] == "CQ" || words[0] == "CQDX" || words[0] == "QRZ"; }
+
+        internal static string GeneralCaller(string[] words, out int sender)
+        {
+            for (sender = 1; sender < words.Length && sender < 4; sender++)
+            {
+                if (Regex.IsMatch(words[sender], @"^[A-R]{2}\d{2}(?:[A-X]{2})?$")) continue;
+                string call = Callsign.Parse(words[sender]);
+                if (call != null) return call;
+            }
+            return null;
         }
 
         static readonly char[] DecodeAnnotations = { '^', '*', '?', 'a' };

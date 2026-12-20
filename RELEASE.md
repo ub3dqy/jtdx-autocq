@@ -1,17 +1,17 @@
-# AutoCQ 0.9.68
+# AutoCQ 0.9.69
 
 ## Русский
 
-Исправлена защита IC‑7300 при краткой задержке показаний. AutoCQ проверяет мощность и КСВ до запроса дополнительных данных, поэтому задержка показаний напряжения или тока не мешает защите.
+AutoCQ откладывает вызов, если станция из очереди передала рапорт другому оператору. Позывной остаётся на своём месте с отметкой «Занят другой связью».
 
-- Если IC‑7300 ответил и подтвердил частоту и состояние RX/TX из JTDX, после трёх секунд без показаний AutoCQ даёт приборам ещё до одной секунды. При успешной проверке сеанс продолжается.
-- Если трансивер не отвечает, остаётся прежний предел в три секунды. При обнаружении обрыва USB или явной ошибки CAT во время передачи AutoCQ сразу выключает автомат и отправляет команду «Стоп TX».
-- Причину остановки видно в журнале и окне «Приборы IC‑7300». При тревоге проверьте TX на самом аппарате. Если связь оборвалась, команда остановки может не дойти.
+- Если вы уже успели передать рапорт, AutoCQ пропустит повтор. Автомат продолжит обычную работу, а в режиме мониторинга вернётся к поиску без CQ.
+- Станцию снова можно вызвать, когда она позовёт вас, даст CQ или передаст 73, RR73 либо RRR. Если новых сообщений нет, AutoCQ подождёт около минуты в FT8 или 30 секунд в FT4. Новый рапорт другому оператору продлевает ожидание.
+- Порядок одновременных вызовов, срок хранения очереди и повторы завершающих сообщений не изменились. Дополнительная настройка не нужна.
 
 ## English
 
-IC‑7300 protection now checks output and SWR before requesting extra readings. A slow voltage or current reading no longer holds up the protection check.
+AutoCQ defers a queued caller that sends a report to another operator. The caller keeps its place with the status “Занят другой связью” (Busy with another contact).
 
-- After three seconds without readings, AutoCQ retries for up to one more second only if the radio recently confirmed the frequency and RX/TX state shown in JTDX. A successful check keeps the session running.
-- Without a radio reply the three-second limit still applies. A detected USB disconnect or explicit CAT error during TX immediately stops automation and sends a Halt TX request.
-- The meter window and log show why automation stopped. Check TX on the radio whenever an alarm appears. A broken connection can prevent the stop request from reaching the radio.
+- If you have already sent a report, AutoCQ skips the repeat and continues normal operation. Monitoring resumes the search without sending CQ.
+- The caller becomes eligible again when it calls you, calls CQ or sends 73, RR73 or RRR. If the caller goes quiet, AutoCQ waits about a minute in FT8 or 30 seconds in FT4. A new report to another operator restarts the wait.
+- The order of simultaneous callers, queue expiry and sign-off retries stay the same. No extra setup is needed.

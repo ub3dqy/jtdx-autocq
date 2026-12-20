@@ -1122,6 +1122,169 @@ class AutoCqTests
                             "The fresh caller was lost or an older queued station was called first");
                     }
                 });
+                Run("Two callers keep FIFO order but a newer report elsewhere defers the second before the first reply", () => {
+                    foreach (string next in new[] { "CQ", "priority", "caller" })
+                    {
+                        List<string> commands;
+                        var e = SearchActive(out commands);
+                        e.UseNativeSelection = true;
+                        e.Options.PriorityDxcc = new[] { "EA" };
+                        e.IsPriorityCall = call => call.StartsWith("EA");
+                        e.OnDecode(D(At.AddSeconds(15), "W1AW", "FN20"), At.AddSeconds(29));
+                        e.OnDecode(D(At.AddSeconds(15), "W2ABC", "-05"), At.AddSeconds(29));
+                        var second = e.Waiting.Rows[1];
+                        e.Tick(At.AddSeconds(29.1), true);
+                        Assert(commands.SequenceEqual(new[] { "REPLY W1AW" }) && second.Call == "W2ABC", "First caller changed");
+                        e.OnStatus(S(true, "W1AW"), At.AddSeconds(29.2));
+                        e.OnLine(Tx(At.AddSeconds(30), "W1AW", "-09"), At.AddSeconds(30));
+                        e.OnLine(Rx(At.AddSeconds(45), "W1AW", "R-02"), At.AddSeconds(59));
+                        e.OnLine(Tx(At.AddSeconds(60), "W1AW", "RR73"), At.AddSeconds(60));
+                        e.OnLine("QSO logged: W1AW", At.AddSeconds(60));
+                        DateTime rx = At.AddSeconds(75), now = At.AddSeconds(89);
+                        e.OnLine(Rx(rx, "W2ABC", "-12").Replace("K1ABC", "W9XYZ") + "   ^", now);
+                        e.OnLine(Rx(rx, "W1AW", "73"), now);
+                        if (next == "priority") {
+                            var cq = CqD(rx, "EA1ABC"); cq.IsNew = false; e.OnDecode(cq, now);
+                        }
+                        if (next == "caller") e.OnDecode(D(rx, "W3ABC", "FN31"), now);
+                        e.OnLine(DecodeFinished(now), now);
+                        e.Tick(now, true);
+                        e.OnLine("Halt Tx triggered at RX: UDP request", now.AddMilliseconds(100));
+                        e.OnStatus(S(false, ""), now.AddMilliseconds(150));
+                        e.Tick(now.AddMilliseconds(200), true);
+                        string expected = next == "CQ" ? "CQ" : next == "priority" ? "REPLY EA1ABC" : "REPLY W3ABC";
+                        Assert(e.Armed && commands.SequenceEqual(new[] { "REPLY W1AW", "HALT", expected })
+                            && e.Waiting.Rows[0] == second && second.PauseReason == CallerQueue.Busy,
+                            "A stale caller bypassed the normal handoff to " + next + ": " + String.Join(", ", commands));
+                    }
+                });
+                Run("A busy queued caller returns after two quiet RX windows, renewed by every report, in FT8 and FT4", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    {
+                        double slot = mode == "FT8" ? 15 : 7.5;
+                        string marker = mode == "FT8" ? "~" : "+";
+                        List<string> commands;
+                        var e = MonitorActive(out commands);
+                        e.Stop("fixture", false);
+                        RadioStatus idle = S(false, ""); idle.Mode = mode;
+                        e.OnStatus(idle, At); e.Start(At);
+                        var caller = D(At.AddSeconds(slot), "W2ABC", "-05"); caller.Mode = marker;
+                        e.OnDecode(caller, At.AddSeconds(2 * slot));
+                        WaitingStation row = e.Waiting.Find("W2ABC");
+                        foreach (int n in new[] { 3, 5, 7 })
+                        {
+                            var other = D(At.AddSeconds(n * slot), "W2ABC", "-12");
+                            other.Mode = marker; other.Message = "<W9XYZ> W2ABC R-12"; other.DeltaFrequency = 1858;
+                            DateTime end = At.AddSeconds((n + 1) * slot - 0.6);
+                            e.OnDecode(other, end);
+                            e.OnLine(DecodeFinished(end), end);
+                            caller.IsNew = false; e.OnDecode(caller, end);
+                            e.Tick(end, true);
+                            Assert(e.Monitoring && row.PauseReason == CallerQueue.Busy && commands.Count == 0,
+                                "The busy station was called or its old replay released it");
+                        }
+                        e.Tick(At.AddSeconds(12 * slot - 1), true);
+                        Assert(commands.Count == 0, "The second quiet RX slot was cut short");
+                        var done = At.AddSeconds(12 * slot - 0.6);
+                        e.OnLine(DecodeFinished(done), done);
+                        e.Tick(done, true);
+                        Assert(commands.SequenceEqual(new[] { "REPLY K1ABC W2ABC -05" }) && e.Waiting.Rows[0] == row
+                            && e.IncomingMonitorCall == "W2ABC", "The held caller never returned with its original report");
+                    }
+                });
+                Run("A busy incoming caller cannot bypass the wait as a monitor target or extend the queue lifetime", () => {
+                    List<string> commands;
+                    var e = MonitorActive(out commands);
+                    e.Options.QueueMinutes = 1;
+                    e.OnDecode(D(At.AddSeconds(15), "JA1ABC", "-10"), At.AddSeconds(29));
+                    e.OnLine(Rx(At.AddSeconds(45), "JA1ABC", "+01").Replace("K1ABC", "W9XYZ"), At.AddSeconds(59));
+                    var replay = CqD(At.AddSeconds(45), "JA1ABC"); replay.IsNew = false;
+                    e.OnDecode(replay, At.AddSeconds(59));
+                    e.Tick(At.AddSeconds(59), true);
+                    Assert(commands.Count == 0 && e.Waiting.Rows[0].PauseReason == CallerQueue.Busy,
+                        "A replay selected the busy caller as a monitor target");
+                    e.Tick(At.AddSeconds(89.1), true);
+                    Assert(e.Monitoring && e.Waiting.Rows.Count == 0 && commands.Count == 0, "Busy entry outlived its original queue time");
+                });
+                Run("A new direct call, CQ or sign-off releases a busy entry early without changing its position", () => {
+                    foreach (string message in new[] { "K1ABC W2ABC -09", "CQ DX W2ABC FN20", "W9XYZ W2ABC 73", "W9XYZ W2ABC RR73" })
+                    {
+                        List<string> commands;
+                        var e = MonitorActive(out commands);
+                        e.OnDecode(D(At.AddSeconds(15), "W2ABC", "-05"), At.AddSeconds(29));
+                        var row = e.Waiting.Rows[0];
+                        var busy = D(At.AddSeconds(45), "W2ABC", "+02"); busy.Message = "W9XYZ W2ABC +02";
+                        e.OnDecode(busy, At.AddSeconds(59));
+                        var free = CqD(At.AddSeconds(15), "W2ABC");
+                        e.OnDecode(free, At.AddSeconds(59));
+                        e.Tick(At.AddSeconds(59), true);
+                        Assert(commands.Count == 0 && row.PauseReason == CallerQueue.Busy, "An old CQ released the caller");
+                        free = D(At.AddSeconds(75), "W2ABC", "-09"); free.Message = message;
+                        e.OnDecode(free, At.AddSeconds(89));
+                        e.Tick(At.AddSeconds(89), true);
+                        Assert(e.Waiting.Rows[0] == row && e.IncomingMonitorCall == "W2ABC" && row.PauseReason == null
+                            && commands.Single().EndsWith(message.StartsWith("K1ABC") ? "-09" : "-05"), "Did not resume after " + message);
+                    }
+                });
+                Run("A report to another operator gates repeated reports including R-xx and waits for Halt TX confirmation", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (string sent in new[] { "-07", "R-07" })
+                    foreach (bool monitoring in new[] { false, true })
+                    {
+                        double slot = mode == "FT8" ? 15 : 7.5;
+                        string marker = mode == "FT8" ? "~" : ":";
+                        List<string> commands;
+                        var e = monitoring ? MonitorActive(out commands) : SearchActive(out commands);
+                        e.Stop("fixture", false);
+                        e.UseNativeSelection = true;
+                        RadioStatus idle = S(!monitoring, ""); idle.Mode = mode;
+                        e.OnStatus(idle, At); e.Start(At);
+                        var caller = D(At.AddSeconds(slot), "W2ABC", "-05"); caller.Mode = marker;
+                        DateTime first = At.AddSeconds(slot * 2), end = At.AddSeconds(slot * 4 - 0.6);
+                        e.OnDecode(caller, first.AddSeconds(-1)); e.Tick(first.AddSeconds(-1), true);
+                        Assert(commands.Count == 1 && commands[0].Contains("W2ABC"), "The first call was skipped");
+                        commands.Clear();
+                        var selected = S(true, "W2ABC"); selected.Mode = mode;
+                        e.OnStatus(selected, first); e.OnLine(Tx(first, "W2ABC", sent).Replace("FT8:", mode + ":"), first);
+                        var busy = D(first.AddSeconds(slot), "W2ABC", "-12"); busy.Mode = marker;
+                        busy.Message = "W9XYZ W2ABC -12";
+                        selected.Decoding = true; e.OnStatus(selected, end.AddMilliseconds(-200));
+                        e.OnDecode(busy, end.AddMilliseconds(-100));
+                        e.Tick(end.AddMilliseconds(-100), true);
+                        Assert(e.HoldRetryForCall == "W2ABC" && commands.Count == 0, "A repeat could start during decoding");
+                        selected.Decoding = false; e.OnStatus(selected, end);
+                        e.OnLine(DecodeFinished(end), end);
+                        e.Tick(end, true); e.Tick(end.AddMilliseconds(50), true);
+                        Assert(commands.SequenceEqual(new[] { "HALT" }), "The busy exchange did not stop exactly once");
+                        e.OnLine("Halt Tx triggered at RX: UDP request", end.AddMilliseconds(100));
+                        e.Tick(end.AddMilliseconds(120), true);
+                        Assert(commands.Count == 1, "The next call started before confirmed RX");
+                        idle.TxEnabled = false; e.OnStatus(idle, end.AddMilliseconds(150));
+                        e.Tick(end.AddMilliseconds(190), true);
+                        Assert(e.Armed && e.HoldRetryForCall == null && e.Waiting.Find("W2ABC").PauseReason == CallerQueue.Busy
+                            && commands.SequenceEqual(monitoring ? new[] { "HALT" } : new[] { "HALT", "CQ" }),
+                            "A busy exchange was counted as a failure or stopped the session");
+                    }
+                });
+                Run("Only a live report from the actual sender can suppress a retry, and a reply to us wins in either order", () => {
+                    foreach (string kind in new[] { "old", "replay", "offair", "weak", "mode", "reversed", "own", "unresolved", "first", "last" })
+                    {
+                        List<string> commands;
+                        var e = Active(out commands);
+                        e.OnLine(Tx(At, "W1AW", "R-07"), At);
+                        var other = D(At.AddSeconds(kind == "old" ? -15 : 15), "W1AW", "-12");
+                        other.Message = kind == "reversed" ? "W1AW W9XYZ -12" : kind == "own" ? "K1ABC/P W1AW -12"
+                            : kind == "unresolved" ? "<...> W1AW -12" : "W9XYZ W1AW -12";
+                        other.IsNew = kind != "replay"; other.OffAir = kind == "offair"; other.LowConfidence = kind == "weak";
+                        if (kind == "mode") other.Mode = ":";
+                        var direct = D(At.AddSeconds(15), "W1AW", "R-09");
+                        if (kind == "first") e.OnDecode(direct, At.AddSeconds(28));
+                        e.OnDecode(other, At.AddSeconds(29));
+                        if (kind == "last") e.OnDecode(direct, At.AddSeconds(29.1));
+                        e.OnLine(DecodeFinished(At.AddSeconds(29.2)), At.AddSeconds(29.2)); e.Tick(At.AddSeconds(29.3), true);
+                        Assert(e.Armed && commands.Count == 0 && e.HoldRetryForCall == null, "Incorrect busy decision for " + kind);
+                    }
+                });
                 Run("A reply from the selected station preserves its exchange despite another caller", () => {
                     foreach (string answer in new[] { "FN20", "-09", "R-09", "" })
                     {

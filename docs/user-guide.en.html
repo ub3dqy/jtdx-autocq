@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.68 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.69 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -159,9 +159,12 @@
 <p>A final 73, RR73 or RRR completes the exchange and the session continues. If another report arrives after the last retry, AutoCQ sends another sign-off and starts counting again.</p>
 <p>A report your contact sends to another station leaves your RR73 retry in place. If JTDX still sends an ordinary report, AutoCQ listens through the reply period and continues the session within your retry limit.</p>
 <p><img loading="lazy" src="signoff-retry-demo.png" alt="DL1AAA sends another report and the unanswered retry count returns to zero"></p>
-<h2>5. The station queue</h2>
+<h2 id="caller-queue">5. The station queue</h2>
 <p>Incoming callers are queued automatically. Among stations calling in the same period, those not yet worked on the current band and mode come first. DXCC priorities and queue order then apply.</p>
 <p>If a station just selected for calling does not reply, but another station calls you in that receive period, AutoCQ answers the caller. An established report exchange is not interrupted.</p>
+<p>If a queued caller sends a report to someone else, <strong>«Занят другой связью»</strong> (Busy with another contact) appears beside the callsign. The caller keeps its place. AutoCQ skips the call or cancels the next report if you have already replied. It can answer another caller, call a priority station or send CQ. Monitoring continues without sending CQ.</p>
+<p>The station becomes eligible again when it calls you, calls CQ or sends 73, RR73 or RRR to the other operator. If the station goes quiet, AutoCQ waits for two more opportunities to hear it, about a minute in FT8 or 30 seconds in FT4. Each new report to another operator restarts the wait. Your usual queue expiry time still applies.</p>
+<p><img loading="lazy" src="busy-caller-demo.png" alt="W2ABC keeps first place while AutoCQ answers W3ABC"></p>
 <p>To add a station yourself, enter its callsign below <strong>«Очередь станций»</strong> (Station queue) and click <strong>«Добавить»</strong> (Add). After the current contact and available incoming callers, AutoCQ calls it directly. It does not wait for a CQ or a new decode from that station. This direct call uses JTDX's current TX period and audio frequency.</p>
 <p><strong>«Выше»</strong> and <strong>«Ниже»</strong> move an entry up or down. <strong>«Изменить»</strong> edits the callsign; <strong>«Удалить»</strong> removes it. <strong>«Нет ответа»</strong> means the attempt limit was reached. Select it and click <strong>«Повторить»</strong> to retry. Completing a QSO removes its old queue entry even if logging is delayed.</p>
 <p>In <strong>«Станции из левого окна JTDX»</strong> (Stations from the JTDX left pane), select a recent message and click <strong>«Позвать выбранную»</strong> (Call selected). This is the set of messages available to AutoCQ, rather than a complete band log.</p>

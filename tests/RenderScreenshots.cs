@@ -66,10 +66,37 @@ static class RenderScreenshots
                     Save(window, Path.Combine(directory, demo.Value), showOffscreen: true);
         }
     }
+    static void SaveBusyCaller(string directory)
+    {
+        using (var form = new MainForm(true))
+        {
+            ((Timer)Field(form, "timer")).Stop();
+            var engine = (AutoCqEngine)Field(form, "engine");
+            DateTime now = DateTime.UtcNow;
+            DateTime rx = now.Date.AddSeconds(Math.Floor(now.TimeOfDay.TotalSeconds / 30) * 30 - 15);
+            engine.Start(rx.AddSeconds(-30));
+            engine.OnDecode(new DecodedMessage { IsNew = true, Mode = "~", Snr = -9, DeltaFrequency = 1450,
+                Milliseconds = (uint)rx.AddSeconds(-30).TimeOfDay.TotalMilliseconds, Message = "K1ABC W2ABC -05" }, rx.AddSeconds(-16));
+            engine.OnDecode(new DecodedMessage { IsNew = true, Mode = "~", Snr = -11, DeltaFrequency = 1810,
+                Milliseconds = (uint)rx.TimeOfDay.TotalMilliseconds, Message = "W9XYZ W2ABC -12" }, rx.AddSeconds(14));
+            engine.OnDecode(new DecodedMessage { IsNew = true, Mode = "~", Snr = -7, DeltaFrequency = 1120,
+                Milliseconds = (uint)rx.TimeOfDay.TotalMilliseconds, Message = "K1ABC W3ABC FN31" }, rx.AddSeconds(14));
+            engine.Tick(rx.AddSeconds(14.5), true);
+            if (engine.Waiting.Rows[0].PauseReason != CallerQueue.Busy || engine.Status.DxCall != "W3ABC")
+                throw new Exception("The demo did not defer the busy station.");
+            Invoke(form, "UpdateUi");
+            Save(form, Path.Combine(directory, "busy-caller-demo.png"));
+        }
+    }
     [STAThread] static void Main(string[] args)
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        if (args.Length == 1 || args[1] == "busy-caller")
+        {
+            SaveBusyCaller(directory);
+            if (args.Length > 1) return;
+        }
         bool powerOnly=args.Length>1 && args[1]=="power";
         if (powerOnly || args.Length==1)
             using (var main=new MainForm(true))

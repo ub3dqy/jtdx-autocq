@@ -246,7 +246,7 @@ namespace JtdxAutoCq
             {
                 return Armed && (PauseRequested || Paused || Monitoring || CallerRulesActive || NextManual() != null || finishing || Awaiting73 || stoppingRetry != null
                     || terminalHaltRequested || periodSwitchHalt || activeSearchCall != null || ReverseExchangePending
-                    || selectedQueuedCall != null || attemptCall != null && !attemptAnswered
+                    || selectedQueuedCall != null || attemptCall != null && (!attemptAnswered || AnsweredElsewhere)
                     || commandOutstanding && replyTarget != null);
             }
         }
@@ -254,8 +254,12 @@ namespace JtdxAutoCq
         {
             get { return lastInitialSlot >= 0 && initialTransmissions >= sessionCallAttempts && !attemptAnswered && waitingCall == null; }
         }
-        // Arm the native PTT gate during the last allowed TX, ahead of the next TX boundary.
-        public string HoldRetryForCall { get { return Armed && InitialCallLimitReached ? attemptCall : null; } }
+        bool AnsweredElsewhere
+        {
+            get { return busyRecipient != null && waitingCall == null && lastAttemptReplySlot != lastInitialSlot + 1; }
+        }
+        // Block only this DX while JTDX finishes decoding the reply window.
+        public string HoldRetryForCall { get { return Armed && (InitialCallLimitReached || AnsweredElsewhere) ? attemptCall : null; } }
         ulong sessionFrequency;
         string sessionMode, loggedCall, lastContact;
         bool sessionPeriod, pending, commandOutstanding, everEnabled;
@@ -263,7 +267,7 @@ namespace JtdxAutoCq
         DateTime due, expires, loggedAt, commandIssuedAt, commandDeadline;
         string expectedReplyMessage;
         string waitingCall, pendingOwner, attemptCall, lastRemoteFinalCall, resumedAcknowledgementCall;
-        string stoppingRetry;
+        string stoppingRetry, busyRecipient;
         bool received73, missing73Recorded, allowClearDx, attemptAnswered;
         int initialTransmissions;
         DateTime waitUntil, lastRemoteFinalAt;
@@ -305,7 +309,7 @@ namespace JtdxAutoCq
         string manualMonitorCall, incomingMonitorCall, unconfirmedManualCall;
         DateTime sessionStartedAt, manualSelectionDeadline;
         static readonly Regex TxMessage = new Regex(@"\b(?:Transmitting|Retransmitting)\s+.*?\b(?:FT8|FT4):\s*(.+)$", RegexOptions.CultureInvariant);
-        static readonly Regex RxMessage = new Regex(@"^\d{8}_\d{6}\s+[+-]?\d+\s+[+-]?[\d.,]+\s+\d+\s+\S+\s+(.+)$", RegexOptions.CultureInvariant);
+        static readonly Regex RxMessage = new Regex(@"^\d{8}_\d{6}\s+[+-]?\d+\s+[+-]?[\d.,]+\s+\d+\s+(\S+)\s+(.+)$", RegexOptions.CultureInvariant);
         static readonly Regex ReplySelected = new Regex(@"double click on call processed: (\S+); EnableTx On\b", RegexOptions.CultureInvariant);
         static readonly Regex NoDecodeHalt = new Regex(@"^Halt Tx triggered at (?:RX|TX):\s*Called station not decoded\b", RegexOptions.CultureInvariant);
         static readonly Regex BusyTargetHalt = new Regex(@"^Halt Tx triggered at (?:RX|TX):\s*readFromStdout, not owner of the frequency or reply to other(?:\s|$)", RegexOptions.CultureInvariant);
@@ -768,7 +772,7 @@ namespace JtdxAutoCq
             if (tx.Success) Transmitted(tx.Groups[1].Value, RadioTime(line), now);
             if (!Armed) return;
             Match rx = RxMessage.Match(line);
-            if (rx.Success) Decoded(rx.Groups[1].Value, RadioTime(line), now);
+            if (rx.Success) Decoded(rx.Groups[2].Value, RadioTime(line), now, rx.Groups[1].Value);
             int log = line.IndexOf("QSO logged: ", StringComparison.Ordinal);
             if (log >= 0)
             {
@@ -870,13 +874,19 @@ namespace JtdxAutoCq
             string next = Monitoring ? "Возвращаюсь на приём." : "Выбираю следующую станцию или CQ.";
             string station = String.IsNullOrEmpty(call) ? "" : " " + call;
             string notice = "JTDX завершил вызов" + station + ". " + next;
-            if (busyTarget) notice = "JTDX прервал вызов" + station + ". " + next;
+            if (AnsweredElsewhere && stoppingRetry == call && call == attemptCall)
+                notice = call + " отвечает " + busyRecipient + ". Пропускаю повтор. " + next;
+            else if (busyTarget) notice = "JTDX прервал вызов" + station + ". " + next;
             else if (yieldingToCaller) notice = "Нет ответа от " + call + ". Отвечаю станции, которая зовёт нас сейчас.";
             else if (noDecode) notice = "JTDX не декодировал станцию " + call + ". " + next;
             else if (attemptCall == call && initialTransmissions >= sessionCallAttempts && !attemptAnswered)
                 notice = "Лимит попыток " + call + " исчерпан. " + next;
-            Waiting.Pause(call, CallerQueue.NoAnswer, now);
-            Cqs.Failed(call, now, Monitoring);
+            WaitingStation queued = Waiting.Find(call);
+            if (queued == null || queued.PauseReason != CallerQueue.Busy)
+            {
+                Waiting.Pause(call, CallerQueue.NoAnswer, now);
+                Cqs.Failed(call, now, Monitoring);
+            }
             ResetContact();
             ResetCqRound(keepPendingHalt: true);
             loggedCall = null;
@@ -946,7 +956,7 @@ namespace JtdxAutoCq
             reverse73 = reverseNeedsReply = repeatSentInSilentWindow = false;
             allowClearDx = false; pendingOwner = null; attemptCall = null; initialTransmissions = 0;
             attemptAnswered = lastRemoteFinalWas73 = false; lastRemoteFinalCall = null;
-            callLimitExceeded = yieldingToCaller = false; stoppingRetry = null;
+            callLimitExceeded = yieldingToCaller = false; stoppingRetry = busyRecipient = null;
             lastAttemptReplySlot = -1;
             resumedAcknowledgementCall = null;
             expectedReplyMessage = null;
@@ -1322,25 +1332,71 @@ namespace JtdxAutoCq
                 if (attemptCall != peer)
                 {
                     attemptCall = peer; initialTransmissions = 0; attemptAnswered = false; lastInitialSlot = -1; callLimitExceeded = false;
-                    lastAttemptReplySlot = -1;
+                    lastAttemptReplySlot = -1; busyRecipient = null;
                 }
                 if (payload.StartsWith("R", StringComparison.Ordinal))
                 {
                     sentAcknowledgedReports[peer] = radioTime ?? now;
                     attemptAnswered = true;
                 }
-                if (!attemptAnswered)
+                // R+/-nn can be our very first reply to a caller from the queue.
+                // It is not a silent attempt, but still has its own RX window.
+                long slot = SlotNumber(radioTime ?? now);
+                if (slot != lastInitialSlot)
                 {
-                    long slot = SlotNumber(radioTime ?? now);
-                    if (slot != lastInitialSlot) { initialTransmissions++; lastInitialSlot = slot; }
+                    lastInitialSlot = slot;
+                    busyRecipient = null;
+                    if (!attemptAnswered) initialTransmissions++;
                     callLimitExceeded = initialTransmissions > sessionCallAttempts;
                 }
             }
         }
-        void Decoded(string text, DateTime? radioTime, DateTime now)
+        void ObserveOtherTraffic(string[] words, DateTime heard, DateTime now, string mode)
+        {
+            if (Status.Frequency != sessionFrequency || Status.Mode != sessionMode
+                || (sessionMode == "FT8" ? mode != "~" : mode != ":" && mode != "+")
+                || heard > now.AddSeconds(2) || now - heard > SlotDuration + SlotDuration
+                || Array.IndexOf(words, "?") >= 0) return;
+            if (HeardCqList.IsGeneralCall(words))
+            {
+                int index;
+                string caller = HeardCqList.GeneralCaller(words, out index);
+                if (caller != null) ReleaseBusyCaller(caller, heard);
+                return;
+            }
+            if (words.Length < 3 || words.Length > 4 || words.Length == 4 && words[3] != "^" && words[3] != "*") return;
+            string recipient = Callsign.Parse(words[0]), sender = Callsign.Parse(words[1]);
+            if (recipient == null || sender == null || recipient == sender) return;
+            string own = Callsign.BaseCall(CleanCall(Status.DeCall));
+            if (Callsign.BaseCall(recipient) == own || Callsign.BaseCall(sender) == own) return;
+            if (words[2] == "73" || CallerQueue.IsAcknowledgement(words[2]))
+            {
+                ReleaseBusyCaller(sender, heard);
+                return;
+            }
+            if (!Report.IsMatch(words[2]) || sender == waitingCall) return;
+            if (Waiting.MarkBusy(sender, Status, heard))
+                Notice(sender + " отвечает " + recipient + ". Оставляю в очереди, попробую позже.");
+            if (sender == attemptCall && lastInitialSlot >= 0 && SlotNumber(heard) == lastInitialSlot + 1)
+                busyRecipient = recipient;
+        }
+
+        void ReleaseBusyCaller(string call, DateTime heard)
+        {
+            WaitingStation row = Waiting.Find(call);
+            if (row != null && heard > row.PausedUtc) Waiting.ResumeBusy(row);
+        }
+
+        void Decoded(string text, DateTime? radioTime, DateTime now, string mode)
         {
             string[] w = Words(text);
-            if (w.Length < 2 || Status == null || CleanCall(w[0]) != CleanCall(Status.DeCall)) return;
+            if (w.Length < 2 || Status == null) return;
+            if (CleanCall(w[0]) != CleanCall(Status.DeCall))
+            {
+                if (radioTime.HasValue && mode != null && (attemptCall != null || Waiting.Rows.Count != 0))
+                    ObserveOtherTraffic(w, radioTime.Value, now, mode);
+                return;
+            }
             bool callsignPair = CallerQueue.IsCallsignPair(w);
             if (w.Length == 2 && !callsignPair) return;
             string peer = CleanCall(w[1]), payload = callsignPair ? "" : w[2];
@@ -1354,7 +1410,7 @@ namespace JtdxAutoCq
             // already marks legitimate exchanges as answered.
             if (peer == attemptCall && Report.IsMatch(payload)) attemptAnswered = true;
             if (peer == attemptCall && radioTime.HasValue && lastInitialSlot >= 0
-                && SlotNumber(radioTime.Value) > lastInitialSlot && response)
+                && SlotNumber(radioTime.Value) > lastInitialSlot && (response || attemptAnswered && (acknowledgement || payload == "73")))
                 lastAttemptReplySlot = SlotNumber(radioTime.Value);
             if((payload=="73" || acknowledgement) && waitingCall==peer && terminalRadioTime.HasValue && radioTime.HasValue && radioTime.Value<terminalRadioTime.Value)return;
             bool freshRadioTime = radioTime.HasValue && radioTime.Value <= now.AddSeconds(2)
@@ -1473,7 +1529,7 @@ namespace JtdxAutoCq
             if ((sessionMode == "FT8" && decode.Mode != "~")
                 || (sessionMode == "FT4" && decode.Mode != ":" && decode.Mode != "+")) return;
             DateTime heard = decode.UtcTime(now);
-            Decoded(decode.Message, heard, now);
+            Decoded(decode.Message, heard, now, decode.LowConfidence ? null : decode.Mode);
             if (Status.Frequency != sessionFrequency || Status.Mode != sessionMode) return;
             string[] words = Words(decode.Message);
             if (words.Length != 3 || !CallerQueue.IsAcknowledgement(words[2])) return;
@@ -1489,6 +1545,11 @@ namespace JtdxAutoCq
         {
             string currentCall = Status != null && (Status.TxEnabled || Status.Transmitting) ? Status.DxCall : null;
             Waiting.Expire(now, TimeSpan.FromMinutes(Options.QueueMinutes), currentCall, waitingCall ?? selectedQueuedCall);
+            // The sender's next two opportunities are slots +2 and +4.
+            if (Armed && Status != null && !Status.Decoding)
+                foreach (WaitingStation row in Waiting.Rows)
+                    if (row.PauseReason == CallerQueue.Busy && ReplyWindowComplete(SlotStart(SlotNumber(row.PausedUtc) + 5), now))
+                        Waiting.ResumeBusy(row);
         }
 
         bool ReplyWindowComplete(DateTime boundary, DateTime now)
@@ -1500,6 +1561,8 @@ namespace JtdxAutoCq
         public bool IsMonitorCandidate(CqStation row, DateTime now)
         {
             if (!Monitoring || !IsMonitorMessage(row, now)) return false;
+            WaitingStation queued = Waiting.Find(row.Call);
+            if (queued != null && queued.PauseReason == CallerQueue.Busy) return false;
             if (Expeditions != null) return ExpeditionTarget(row.Call, now) != null;
             return Awards == null ? monitorTargets.CanTry(row.Call) : Awards.MatchCount(row.Call, now, Cqs.LocatorFor(row.Call, now)) > 0;
         }
@@ -1658,7 +1721,7 @@ namespace JtdxAutoCq
             }
             if (stoppingRetry != null)
             {
-                if (now >= expires) Stop("JTDX не подтвердил остановку после лимита вызовов. Автомат выключен.", true);
+                if (now >= expires) Stop("JTDX не подтвердил остановку вызова " + stoppingRetry + ". Автомат выключен.", true);
                 return;
             }
             if (unexplainedStop.HasValue && now >= unexplainedStop.Value)
@@ -1705,14 +1768,15 @@ namespace JtdxAutoCq
                 || waitingCall != null || pending && allowClearDx))
                 callLimitExceeded = false;
             if (FinishTerminal(now)) return;
-            if (!pending && !commandOutstanding && !attemptAnswered && waitingCall == null
-                && lastInitialSlot >= 0 && Status != null && Status.TxEnabled && !Status.Transmitting && !Status.Decoding
+            if (!pending && !commandOutstanding && waitingCall == null && lastInitialSlot >= 0
+                && Status != null && Status.TxEnabled && !Status.Transmitting && !Status.Decoding
                 && attemptCall == CleanCall(Status.DxCall) && lastAttemptReplySlot != lastInitialSlot + 1
-                && lastDecodeFinished >= SlotStart(lastInitialSlot + 1).AddMilliseconds(500)
-                && FreshCaller(now, attemptCall) != null)
+                && (AnsweredElsewhere && ReplyWindowComplete(SlotStart(lastInitialSlot + 2), now)
+                    || !attemptAnswered && lastDecodeFinished >= SlotStart(lastInitialSlot + 1).AddMilliseconds(500)
+                        && FreshCaller(now, attemptCall) != null))
             {
                 stoppingRetry = attemptCall;
-                yieldingToCaller = true;
+                yieldingToCaller = !AnsweredElsewhere;
                 expires = now.AddSeconds(6);
                 RequestHalt();
                 return;

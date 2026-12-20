@@ -32,6 +32,8 @@ function render(source) {
     if (heading) {
       const n = heading[1].length;
       const anchors = {
+        '5. Очередь: кого вызовет программа': 'caller-queue',
+        '5. The station queue': 'caller-queue',
         'Удалённое управление': 'remote',
         'Remote control': 'remote',
         'Восстановление USB и запуск JTDX': 'ic7300-usb',
