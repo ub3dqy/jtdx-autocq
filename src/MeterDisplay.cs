@@ -11,6 +11,15 @@ namespace JtdxAutoCq
         readonly bool demo;
         internal const string Waiting="Жду показания IC-7300 через OmniRig";
         internal string Reason=Waiting;
+        internal string ResetMessage;
+        MeterFrame shown;
+        DateTime shownUtc;
+        internal void Present()
+        {
+            shown=history.Checking ? null : history.Live;
+            shownUtc=history.SampleUtc;
+            Invalidate();
+        }
         static readonly Color Ink=Color.FromArgb(6,19,32), Sky=Color.FromArgb(73,208,255),
             Light=Color.FromArgb(230,249,255), Soft=Color.FromArgb(155,186,206),
             Green=Color.FromArgb(75,231,182), Hot=Color.FromArgb(255,104,96),
@@ -83,7 +92,7 @@ namespace JtdxAutoCq
             g.TranslateTransform((Width-740*scale)/2,(Height-452*scale)/2);
             g.ScaleTransform(scale,scale);
             g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
-            MeterFrame f=history.Checking ? null : history.Live;
+            MeterFrame f=shown;
             bool live=f!=null, tx=live && f.Tx;
             Color state=live ? tx ? Hot : Green : Gold;
             Box(g,Card,0,0,740,92);
@@ -91,7 +100,7 @@ namespace JtdxAutoCq
             TextAt(g,"IC-7300",18,6,104,25,17,Light,true);
             TextAt(g,live ? f.Mode+"   /   "+f.Filter : "—",130,6,174,25,17,Sky,true);
             if (demo) TextAt(g,"ДЕМО",325,6,94,25,15,Gold,true);
-            TextAt(g,live ? history.SampleUtc.ToString("HH:mm:ss")+" UTC" : history.Checking ? "ПОВТОР ОПРОСА" : "НЕТ ДАННЫХ",481,6,240,26,17,
+            TextAt(g,live ? shownUtc.ToString("HH:mm:ss")+" UTC" : history.Checking ? "ПОВТОР ОПРОСА" : "НЕТ ДАННЫХ",481,6,240,26,17,
                 live ? Soft : Gold,true,StringAlignment.Far,true);
             Box(g,state,22,40,67,36);
             TextAt(g,live ? tx ? "TX" : "RX" : "?",22,39,67,36,23,Ink,true,StringAlignment.Center,true);
@@ -143,7 +152,7 @@ namespace JtdxAutoCq
             {
                 TextAt(g,"ТРЕВОГА   ·   "+history.Trip,18,391,704,34,19,Color.White,true);
                 TextAt(g,!live || tx ? "Приём не подтверждён! Если IC-7300 передаёт, снимите TX вручную." :
-                    "IC-7300 на приёме. Устраните причину и нажмите «Сбросить защиту».",18,422,704,24,15,Light);
+                    ResetMessage,18,422,704,24,15,Light);
             }
             else if (history.Checking)
             {

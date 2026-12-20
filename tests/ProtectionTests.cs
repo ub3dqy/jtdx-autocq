@@ -122,6 +122,40 @@ static class ProtectionTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("A locked meter keeps the last complete RX display while the next protection sample arrives",delegate {
+            using (var main=new MainForm(true))
+            {
+                ((Timer)Get(main,"timer")).Stop();
+                Set(main,"meterProfile",true);
+                var h=(MeterHistory)Get(main,"meterHistory");
+                h.Trip="Test trip";
+                Set(main,"demo",false);
+                using(var dialog=(Form)Call(main,"MeterDemoForm","rx"))
+                {
+                    Set(main,"meters",dialog);
+                    var display=Get(dialog,"display");
+                    var clear=(Button)Get(dialog,"clear");
+                    var clock=(Stopwatch)Get(main,"icomClock");
+                    long now=clock.ElapsedMilliseconds;
+                    var complete=Rx(); complete.Signal=150;
+                    Call(main,"OnMeterFrame",complete,now,now,Utc);
+                    Check(clear.Enabled && Get(display,"shown")==complete);
+                    Set(main,"waitingDetails",true);
+                    var core=Rx();
+                    Call(main,"OnMeterFrame",core,now+1,now+1,Utc);
+                    Check(h.Live==core && Get(display,"shown")==complete);
+                    Set(main,"repairBlocked",true);
+                    var next=Rx(); next.Signal=153;
+                    Call(main,"CompleteMeterDetails",next,now+1);
+                    Check(!clear.Enabled && Get(display,"shown")==next &&
+                        ((string)Get(display,"ResetMessage")).Contains("Подготовить"));
+                    Call(main,"OnMeterFrame",Tx(20,40),now+2,now+2,Utc);
+                    Check(((MeterFrame)Get(display,"shown")).Tx && !clear.Enabled);
+                    Set(main,"meters",null);
+                }
+                Set(main,"demo",true);
+            }
+        });
         run("Brief meter delay during RX to TX handoff keeps the active session only with fresh matching CI-V",delegate {
             foreach (string mode in new[]{"FT8","FT4"})
             using (var form=new MainForm(true))

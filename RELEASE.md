@@ -1,17 +1,17 @@
-# AutoCQ 0.9.69
+# AutoCQ 0.9.70
 
 ## Русский
 
-AutoCQ откладывает вызов, если станция из очереди передала рапорт другому оператору. Позывной остаётся на своём месте с отметкой «Занят другой связью».
+Исправлена блокировка кнопки «Сбросить защиту», когда IC‑7300 подтверждал приём с задержкой после переподключения OmniRig.
 
-- Если вы уже успели передать рапорт, AutoCQ пропустит повтор. Автомат продолжит обычную работу, а в режиме мониторинга вернётся к поиску без CQ.
-- Станцию снова можно вызвать, когда она позовёт вас, даст CQ или передаст 73, RR73 либо RRR. Если новых сообщений нет, AutoCQ подождёт около минуты в FT8 или 30 секунд в FT4. Новый рапорт другому оператору продлевает ожидание.
-- Порядок одновременных вызовов, срок хранения очереди и повторы завершающих сообщений не изменились. Дополнительная настройка не нужна.
+- Если после обрыва при передаче OmniRig ещё не подтверждает приём, проверьте TX на аппарате. AutoCQ продолжит проверку до 110 секунд без повторного сброса USB и перезапуска JTDX.
+- Когда IC‑7300 и JTDX дважды подтвердят приём на одной частоте и проверка звука пройдёт, тревогу можно будет сбросить вручную. Если восстановление не удалось, «Приборы» подскажут дальнейшие действия.
+- Во время тревоги показания больше не сменяются прочерками между частями одного опроса. Пороги защиты не изменились. Автомат остаётся выключенным.
 
 ## English
 
-AutoCQ defers a queued caller that sends a report to another operator. The caller keeps its place with the status “Занят другой связью” (Busy with another contact).
+Fixed a disabled Reset protection button when the IC‑7300 took longer to confirm receive after an OmniRig reconnect.
 
-- If you have already sent a report, AutoCQ skips the repeat and continues normal operation. Monitoring resumes the search without sending CQ.
-- The caller becomes eligible again when it calls you, calls CQ or sends 73, RR73 or RRR. If the caller goes quiet, AutoCQ waits about a minute in FT8 or 30 seconds in FT4. A new report to another operator restarts the wait.
-- The order of simultaneous callers, queue expiry and sign-off retries stay the same. No extra setup is needed.
+- If OmniRig cannot confirm receive after a TX dropout, check TX on the radio. AutoCQ keeps checking for up to 110 seconds without another USB reset or JTDX restart.
+- After two receive checks with matching frequencies, working CAT and an active JTDX audio input, you can reset the alarm manually. If recovery fails, the meters explain the next steps.
+- Meter readings stay visible between parts of a single poll during an alarm. Protection thresholds are unchanged. Automation stays off.

@@ -111,7 +111,9 @@ Open **«Приборы IC-7300»** (IC-7300 meters) and select **«Поверх
 
 **If USB drops during transmission, check TX on the IC-7300 immediately.** The stop request may never reach the radio. Stop TX manually if it continues. The start lock survives an AutoCQ restart. Remote operation requires an independent way to stop TX.
 
-**If the link drops during TX**, check the IC‑7300 itself immediately. Stop TX manually if the radio is still transmitting. The meter window shows the current step and countdown. Only when you are at the radio, have seen the green TX/RX light yourself and have disabled the amplifier, click **«Передачу снял вручную — восстановить связь»** (I stopped TX manually — restore the connection). Automation stays off. [Recovery guide](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
+The meter window shows the current step and countdown. Only when you are at the radio, have seen the green TX/RX light yourself and have disabled the amplifier, click **«Передачу снял вручную — восстановить связь»** (I stopped TX manually — restore the connection). Automation stays off. [Recovery guide](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)
+
+**If you see RX but Reset protection is unavailable**, read the red banner. When OmniRig responds late, AutoCQ checks receive, CAT, frequency and JTDX audio again. Once the checks pass and you have resolved the cause, reset the alarm manually.
 
 ![Meter window showing the countdown and local recovery button](docs/ic7300-meters-recover.png)
 

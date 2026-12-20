@@ -19,7 +19,7 @@ static class TestPackage
             foreach (string file in new[] { "remote-panel.ru.png", "remote-panel.en.png", "remote-demo.png", "frequency-stop-demo.png", "signoff-retry-demo.png", "expeditions-demo.png", "logbook-source-demo.png", "profiles-demo.png", "dxcc-targets-demo.png",
                 "station-reason-demo.png", "session-summary-demo.png", "busy-caller-demo.png", "awards-demo.png", "award-goals-demo.png",
                 "ic7300-usb.png", "ic7300-wait.png", "ic7300-power.png", "ic7300-meters.png", "ic7300-meters-rx.png", "ic7300-meters-lost.png",
-                "ic7300-recovery.png", "ic7300-meters-usb.png", "ic7300-meters-ovf.png",
+                "ic7300-recovery.png", "ic7300-meters-usb.png", "ic7300-meters-ovf.png", "ic7300-meters-blocked.png",
                 "ic7300-retry.png", "ic7300-meters-recover.png", "ic7300-meters-retry.png",
                 "ic7300-protection.png", "session-trace-demo.png", "pause-qso-demo.png", "listening-demo.png", "propagation-demo.png",
                 "decode-diagnostics-demo.png", "log-recovery-demo.png",

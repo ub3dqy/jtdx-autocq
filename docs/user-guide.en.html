@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.69 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.70 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -57,7 +57,10 @@
 <p>Clear <strong>«Останавливать передачу JTDX и выключать автомат»</strong> for warnings only while the meter window is open.</p>
 <p>When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs the reason. If the IC-7300 is still transmitting on the same frequency, AutoCQ retries the stop and attempts to return the radio to receive over CI-V. Check that the radio has actually stopped transmitting.</p>
 <p><img loading="lazy" src="ic7300-meters-rx.png" alt="Start locked after an SWR trip"></p>
-<p>After fixing the problem, open the meters and click <strong>«Сбросить защиту»</strong> (Reset protection). This button becomes available when the radio confirms receive and JTDX has stopped TX. The lock survives a restart. Start automation again manually.</p>
+<p>After fixing the problem, open the meters and click <strong>«Сбросить защиту»</strong> (Reset protection). The radio must confirm receive with fresh readings and JTDX must have stopped TX. Wait for setup and recovery to finish. The lock survives a restart. Start automation again manually.</p>
+<p><strong>If RX is visible but reset is unavailable</strong>, read the red banner. If OmniRig takes time to confirm receive after a TX dropout, check TX on the radio itself. AutoCQ keeps checking for up to 110 seconds without resetting USB again or restarting JTDX. It checks twice for receive, matching frequencies, working CAT and an active JTDX audio input.</p>
+<p>If the check ends with <strong>«Закройте JTDX»</strong> (Close JTDX), confirm receive, close JTDX and wait for <strong>«1. Подготовить»</strong> (Prepare). Click it and start JTDX as usual. If you use LogHX, leave it open and start JTDX from the logbook. Verify the frequency and reception in JTDX.</p>
+<p><img loading="lazy" src="ic7300-meters-blocked.png" alt="Receive has returned but JTDX needs to reconnect"></p>
 <p><strong>If the link fails during TX</strong>, AutoCQ requests a stop and locks out new sessions when protection is enabled. Check the TX/RX light on the IC‑7300 immediately. If it is red, stop transmission manually. With USB disconnected the computer may no longer be able to stop TX. Arrange an independent way to stop transmission before operating remotely.</p>
 <p><img loading="lazy" src="ic7300-meters-usb.png" alt="Reset remains unavailable until the IC-7300 confirms receive"></p>
 <p><strong>When readings are late</strong>, AutoCQ checks RX/TX state, frequency and mode first. During TX it also reads Po and, when there is output, SWR. Voltage, current and other details may arrive later. A dash means the reading is unavailable.</p>

@@ -10,6 +10,20 @@ namespace JtdxAutoCq
         internal readonly int OriginalPid;
         internal int Pid;
         internal bool Rebound, Closing, Restarted, InFlight;
+        // After OmniRig reports possible TX, never replay a bind, close or launch.
+        // A latched alarm may still collect evidence of a later return to RX.
+        internal long UncertainAt { get; private set; }
+        internal bool VerifyOnly { get; private set; }
+        internal void WaitForReceive(long now)
+        {
+            VerifyOnly=true;
+            UncertainAt=now;
+            Next=now+UsbRecovery.RetryMs;
+            WaitingForDesktop=false;
+            silentSince=lastSilent=-1;
+            silentSamples=0;
+            Stage="OmniRig не подтвердил приём. Проверьте TX на аппарате. Продолжаю проверку.";
+        }
         internal RepairStep ActiveStep;
         internal OmniRigChannel RetiredProbe;
         internal long Next, WorkerAt, CloseAt;
@@ -61,7 +75,7 @@ namespace JtdxAutoCq
             if (!hardwareRx)
             {
                 Stage=UsbRecovery.RetryReason(status);
-                if (status==3 && !Rebound && !Restarted && now-Started>=5000 && mayRebind)
+                if (!VerifyOnly && status==3 && !Rebound && !Restarted && now-Started>=5000 && mayRebind)
                 {
                     if (!desktopIdle)
                     {
@@ -90,7 +104,7 @@ namespace JtdxAutoCq
             }
             // Tighten the wait only after repeated hardware RX and silent
             // audio reads. A sparse pair of samples still needs eight seconds.
-            if (sound==AudioLink.Silent && !Restarted && !Closing &&
+            if (sound==AudioLink.Silent && !VerifyOnly && !Restarted && !Closing &&
                 now-silentSince>=(silentSamples>=3 && standard ? 4000 : 8000))
             {
                 if (!standard || Pid<=0 || Pid!=OriginalPid)

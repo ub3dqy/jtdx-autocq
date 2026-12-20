@@ -62,12 +62,13 @@ namespace JtdxAutoCq
             readonly Panel recovery=new Panel();
             readonly Label stage=new Label(), countdown=new Label();
             readonly Button restore=new Button();
-            readonly bool previewRecovery;
+            readonly bool previewRecovery, previewBlocked;
 
             internal MeterDialog(MainForm owner,string state)
             {
                 main=owner;
                 previewRecovery=owner.demo && state=="recover";
+                previewBlocked=owner.demo && state=="blocked";
                 history=owner.demo ? new MeterHistory { Guarding=true } : owner.meterHistory;
                 Text="Приборы IC-7300   ·   AutoCQ   /   UB3DQY"+(owner.demo ? "   [ДЕМО]" : "");
                 Icon=owner.Icon;
@@ -134,7 +135,10 @@ namespace JtdxAutoCq
             {
                 if (IsDisposed) return;
                 clear.Text=history.Locked ? "Сбросить защиту" : "Снять отметку";
-                clear.Enabled=history.Locked ? (main.demo ? history.Live!=null && !history.Live.Tx : main.CanResetMeter) : history.CanAcknowledge;
+                string block=!history.Locked ? "" : !main.demo ? main.MeterResetBlock :
+                    previewBlocked ? PrepareAgain : history.Live==null || history.Live.Tx ? "Проверьте TX на аппарате." : "";
+                clear.Enabled=history.Locked ? block=="" : history.CanAcknowledge;
+                display.ResetMessage=block=="" ? ResetHint : block;
                 if (!main.demo) display.Reason=main.meterReason;
                 bool active=previewRecovery || !main.demo && main.UsbBusy;
                 recovery.Visible=active;
@@ -148,7 +152,7 @@ namespace JtdxAutoCq
                     stage.Text=offer ? "Только у трансивера. Убедитесь, что TX/RX горит зелёным и усилитель отключён." :
                         main.RecoveryDetail();
                 }
-                display.Invalidate();
+                display.Present();
             }
 
             void Demo(string state)
@@ -181,9 +185,13 @@ namespace JtdxAutoCq
                     display.Reason="Нет свежих данных. Проверьте IC-7300 и OmniRig Rig 1";
                     return;
                 }
-                tx.Swr=88;
-                history.Accept(tx,700,700,t.AddSeconds(1));
-                history.TripIfNeeded(701);
+                if (previewBlocked) history.LinkLost(1000,true,tx.Hertz,"Передача без свежих показаний IC-7300");
+                else
+                {
+                    tx.Swr=88;
+                    history.Accept(tx,700,700,t.AddSeconds(1));
+                    history.TripIfNeeded(701);
+                }
                 history.Accept(new MeterFrame { Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,
                     Signal=143,Ovf=0,Vd=157,Id=14 },2000,2000,t.AddSeconds(2));
             }

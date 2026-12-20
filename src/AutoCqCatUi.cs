@@ -105,7 +105,7 @@ namespace JtdxAutoCq
             if (check.Due(now))
             {
                 if (++catRequest == 0) ++catRequest;
-                byte[] packet = check.Poll(schema,catRequest,now,idle && !CatNative &&
+                byte[] packet = check.Poll(schema,catRequest,now,idle && !CatNative && !VerifyingRx &&
                     (usb==null || !usb.AwaitingLink));
                 if (packet[20] == 0x41)
                 {

@@ -33,20 +33,34 @@ namespace JtdxAutoCq
                 "Для защиты TX жду свежего подтверждения приёма IC-7300 на частоте JTDX."; }
         }
 
-        bool CanResetMeter
+        const string PrepareAgain="Закройте JTDX, нажмите «1. Подготовить» и запустите JTDX через журнал.";
+        const string ResetHint="Приём подтверждён. Устраните причину и нажмите «Сбросить защиту».";
+        string MeterResetBlock
         {
-            get { return !engine.Armed && !startingWithHistory && !powerBusy && !UsbBusy && !repairBlocked &&
-                meterHistory.CanReset(icomClock.ElapsedMilliseconds,RemoteIdle()); }
+            get
+            {
+                if (repairBlocked) return jtdxPresent ? PrepareAgain : "Нажмите «1. Подготовить» и запустите JTDX через журнал.";
+                if (UsbBusy) return "Идёт проверка связи. Сброс доступен после завершения проверки.";
+                if (powerBusy || localStandby || usbRestoring || StartupBusy) return "Дождитесь окончания настройки IC-7300.";
+                bool idle=RemoteIdle() && (!jtdxPresent || !engine.Status.Watchdog);
+                if (!meterHistory.CanReset(icomClock.ElapsedMilliseconds,idle))
+                    return idle ? "Проверьте TX на аппарате. Жду подтверждения приёма." :
+                        "Проверьте подключение JTDX и остановите передачу.";
+                return "";
+            }
         }
+        bool CanResetMeter { get { return meterHistory.Locked && MeterResetBlock==""; } }
 
         void ShowMeterInterlock()
         {
-            if (meterButton==null || !meterHistory.Locked || !meterProfile) return;
             sessionInfo.Text="Тревога IC-7300";
             sessionInfo.ForeColor=Color.Salmon;
             status.ForeColor=Color.DarkRed;
-            status.Text="IC-7300 · "+meterHistory.Trip+"   ·   "+(UsbBusy ? RecoveryProgress()+" · Откройте «Приборы»." : CanResetMeter ?
-                "Приём подтверждён. Сброс в «Приборах»." : "Проверьте TX на трансивере!");
+            string block=MeterResetBlock;
+            optionsHint.Text=block=="" || UsbBusy ? MeterBlockReason : block;
+            status.Text="IC-7300 · "+meterHistory.Trip+"   ·   "+(UsbBusy ? RecoveryProgress()+" · Откройте «Приборы»." :
+                block=="" ? "Приём подтверждён. Сброс в «Приборах»." :
+                meterHistory.FreshRx(icomClock.ElapsedMilliseconds) ? "Приём есть. Сброс пока недоступен." : "Проверьте TX на трансивере!");
         }
 
         void SaveMeterLimits(MeterLimits value)
@@ -69,8 +83,9 @@ namespace JtdxAutoCq
 
         void ResetMeterTrip()
         {
-            if (!CanResetMeter)
-                throw new InvalidOperationException("Для сброса нужен свежий ответ IC-7300 на приёме и остановленный TX в JTDX.");
+            if (!meterHistory.Locked) return;
+            string block=MeterResetBlock;
+            if (block!="") throw new InvalidOperationException(block);
             preferences.IcomTrip="";
             try { preferenceStore.Save(preferences); }
             catch { preferences.IcomTrip=meterHistory.Trip; throw; }
@@ -139,7 +154,7 @@ namespace JtdxAutoCq
 
         bool MeterSuspended
         {
-            get { return localStandby || powerBusy || UsbBusy || usbRestoring || correctingDial ||
+            get { return localStandby || powerBusy || (UsbBusy && !VerifyingRx) || usbRestoring || correctingDial ||
                 cat!=null && cat.Sleeping; }
         }
 
@@ -149,6 +164,7 @@ namespace JtdxAutoCq
         {
             var h=meterHistory;
             bool delayed=h.Checking;
+            var previous=h.Live;
             string warning=h.Accept(frame,sample,now,utc);
             if (h.Last!=sample || h.Live!=frame) return;
             meterLost=false;
@@ -164,7 +180,11 @@ namespace JtdxAutoCq
                 meterConfirmed=true;
                 Log("IC-7300 подтвердил приём после срабатывания защиты. Автомат остаётся выключенным.");
             }
-            if (h.Locked || delayed || warning!="" || !waitingDetails) RefreshMeters();
+            // Apply protection immediately, but do not paint a partial frame
+            // between two complete readings in the same operating state.
+            if (!waitingDetails || delayed || warning!="" || h.Locked &&
+                (previous==null || previous.Tx!=frame.Tx || previous.Hertz!=frame.Hertz))
+                RefreshMeters();
         }
 
         bool waitingDetails;
@@ -255,6 +275,7 @@ namespace JtdxAutoCq
             var lane=channel;
             if (pendingMeter!=null && pendingMeter.Retired) { pendingMeter=null; ++meterEpoch; }
             if (now<nextMeter || pendingMeter!=null || lane.Active || lane.Retired || catReading ||
+                repair!=null && repair.InFlight ||
                 rigReading || usbReading || checkingPort || remotePending!=null && !startingWithHistory) return;
             nextMeter=now+600;
             pendingMeter=lane;

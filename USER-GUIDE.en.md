@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.69 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.70 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -97,7 +97,13 @@ When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs
 
 ![Start locked after an SWR trip](docs/ic7300-meters-rx.png)
 
-After fixing the problem, open the meters and click **«Сбросить защиту»** (Reset protection). This button becomes available when the radio confirms receive and JTDX has stopped TX. The lock survives a restart. Start automation again manually.
+After fixing the problem, open the meters and click **«Сбросить защиту»** (Reset protection). The radio must confirm receive with fresh readings and JTDX must have stopped TX. Wait for setup and recovery to finish. The lock survives a restart. Start automation again manually.
+
+**If RX is visible but reset is unavailable**, read the red banner. If OmniRig takes time to confirm receive after a TX dropout, check TX on the radio itself. AutoCQ keeps checking for up to 110 seconds without resetting USB again or restarting JTDX. It checks twice for receive, matching frequencies, working CAT and an active JTDX audio input.
+
+If the check ends with **«Закройте JTDX»** (Close JTDX), confirm receive, close JTDX and wait for **«1. Подготовить»** (Prepare). Click it and start JTDX as usual. If you use LogHX, leave it open and start JTDX from the logbook. Verify the frequency and reception in JTDX.
+
+![Receive has returned but JTDX needs to reconnect](docs/ic7300-meters-blocked.png)
 
 **If the link fails during TX**, AutoCQ requests a stop and locks out new sessions when protection is enabled. Check the TX/RX light on the IC‑7300 immediately. If it is red, stop transmission manually. With USB disconnected the computer may no longer be able to stop TX. Arrange an independent way to stop transmission before operating remotely.
 

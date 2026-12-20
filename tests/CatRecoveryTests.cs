@@ -22,6 +22,62 @@ static class CatRecoveryTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("Late hardware RX after OmniRig reconnect needs fresh meters, JTDX, audio and two confirmations, then manual reset",delegate {
+            using (var form=new MainForm(true))
+            {
+                var flags=System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                Func<string,object> get=k=>typeof(MainForm).GetField(k,flags).GetValue(form);
+                Action<string,object> set=(k,v)=>typeof(MainForm).GetField(k,flags).SetValue(form,v);
+                Func<string,object[],object> call=(k,v)=>typeof(MainForm).GetMethod(k,flags).Invoke(form,v);
+                Func<string,bool> flag=k=>(bool)typeof(MainForm).GetProperty(k,flags).GetValue(form,null);
+                ((System.Windows.Forms.Timer)get("timer")).Stop();
+                var clock=(System.Diagnostics.Stopwatch)get("icomClock");
+                var h=(MeterHistory)get("meterHistory");
+                var engine=(AutoCqEngine)get("engine");
+                var c=new CatRecovery();
+                var task=new StationRepair(-7000,7) { Rebound=true };
+                var usb=new UsbRecovery();
+                usb.Begin(-7000); usb.Checking(-6000);
+                set("cat",c); set("usb",usb); set("repair",task); set("meterProfile",true);
+                set("client",new IPEndPoint(IPAddress.Loopback,4321)); set("clientId","JTDX");
+                set("clientVersion","2.2.160-32A-rc10"); set("lastSeen",DateTime.UtcNow);
+                set("jtdxPresent",true); set("nativeStatusSeen",true);
+                h.Trip="Test alarm";
+                var probe=Activator.CreateInstance(typeof(MainForm).GetNestedType("RepairProbe",System.Reflection.BindingFlags.NonPublic),true);
+                Action<string,object> fill=(k,v)=>probe.GetType().GetField(k,flags).SetValue(probe,v);
+                fill("Target",new IcomUsb());
+                Action<int,AudioLink> sample=(status,sound)=>{
+                    fill("Status",status); fill("Sound",sound); fill("Radio",status==4 ? Rx() : null);
+                    call("FinishRepairStep",new object[]{task,usb,RepairStep.Observe,c,c.Epoch,probe,clock.ElapsedMilliseconds});
+                    Check(h.Locked && !flag("CanStartRadio") && !engine.Armed);
+                };
+                sample(5,AudioLink.Unknown);
+                Check(task.VerifyOnly && usb.State=="checking" && !flag("MeterSuspended") && !flag("CanResetMeter"));
+                long deadline=usb.VerifyUntil;
+                sample(3,AudioLink.Unknown);
+                Check(deadline==usb.VerifyUntil && !task.Closing);
+                var idle=Idle();
+                engine.OnStatus(idle,DateTime.UtcNow);
+                c.Reply(Answer(c.Poll(3,1,clock.ElapsedMilliseconds,false),0x81),clock.ElapsedMilliseconds);
+                c.Status(clock.ElapsedMilliseconds,idle);
+                sample(4,AudioLink.Active); sample(4,AudioLink.Active);
+                Check(usb.State=="checking");
+                set("usbLastStatus",DateTime.UtcNow.AddMilliseconds(1));
+                sample(4,AudioLink.Active); sample(4,AudioLink.Active);
+                Check(usb.State=="checking");
+                Thread.Sleep(15);
+                long now=clock.ElapsedMilliseconds;
+                h.Accept(new MeterFrame { Hertz=Dial, Mode="USB-D" },now,now,DateTime.UtcNow);
+                sample(4,AudioLink.Active);
+                sample(4,AudioLink.Missing);
+                sample(4,AudioLink.Active);
+                Check(!flag("CanResetMeter") && usb.State=="checking");
+                sample(4,AudioLink.Active);
+                Check(usb.State=="recovered" && get("repair")==null && flag("CanResetMeter"));
+                call("ResetMeterTrip",null);
+                Check(!h.Locked && !engine.Armed && !engine.Status.TxEnabled && !engine.Status.Transmitting);
+            }
+        });
         run("CAT: desktop, web, awards and resume share the same IC-7300 interlock",delegate {
             using (var form=new MainForm(true))
             {

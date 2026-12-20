@@ -11,6 +11,16 @@ static class StationRepairTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("After uncertain TX a passive check never rebinds OmniRig or restarts silent JTDX",delegate {
+            var task=new StationRepair(0,7);
+            task.WaitForReceive(5100);
+            Check(task.VerifyOnly && task.UncertainAt==5100 && task.Next==9100);
+            Check(task.Decide(9200,3,false,false,AudioLink.Unknown,true,true,true)==RepairStep.Observe);
+            for(int i=0;i<12;i++)
+                Check(task.Decide(10000+i*1000,4,true,true,AudioLink.Silent,true,true,true)==RepairStep.Observe);
+            Check(!task.Closing && !task.Restarted && !task.Rebound);
+            Check(task.Decide(23000,4,true,true,AudioLink.Active,true,true,false)==RepairStep.Stop);
+        });
         run("Local recovery: a simulated USB return, OmniRig rebind and silent JTDX restart still require two RX checks",delegate {
             var p=new UsbRecovery();
             p.Sample(0,true,true,true,false);
@@ -188,6 +198,32 @@ static class StationRepairTests
                 int epoch=(int)field("usbEpoch").GetValue(form);
                 typeof(MainForm).GetMethod("CancelUsbWait",flags).Invoke(form,null);
                 Check(field("repair").GetValue(form)==null && p.State=="failed" && (int)field("usbEpoch").GetValue(form)>epoch);
+                Check(!(bool)typeof(MainForm).GetProperty("CanStartRadio",flags).GetValue(form,null));
+            }
+        });
+        run("Late RX verification times out safely and STOP cannot be undone by late meter readings",delegate {
+            foreach (bool cancel in new[]{true,false})
+            using (var form=new MainForm(true))
+            {
+                const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+                Func<string,FieldInfo> field=x=>typeof(MainForm).GetField(x,flags);
+                ((Timer)field("timer").GetValue(form)).Stop();
+                var p=new UsbRecovery(); p.Checking(0);
+                var t=new StationRepair(0,7); t.WaitForReceive(1);
+                var permission=new UsbPermission(TestWorkspace.Create());
+                permission.Save(Convert.ToBase64String(new byte[32]));
+                field("usbPermission").SetValue(form,permission);
+                field("usb").SetValue(form,p);
+                field("repair").SetValue(form,t);
+                field("meterProfile").SetValue(form,true);
+                var h=(MeterHistory)field("meterHistory").GetValue(form);
+                h.Trip="Alarm";
+                if (cancel) typeof(MainForm).GetMethod("CancelUsbWait",flags).Invoke(form,null);
+                else typeof(MainForm).GetMethod("CheckRepair",flags).Invoke(form,new object[]{p,p.VerifyUntil});
+                h.Accept(new MeterFrame { Hertz=3573000 },0,0,DateTime.UtcNow);
+                Check(field("repair").GetValue(form)==null && p.State=="failed" && h.Locked);
+                Check((bool)field("repairBlocked").GetValue(form));
+                Check(!(bool)typeof(MainForm).GetProperty("CanResetMeter",flags).GetValue(form,null));
                 Check(!(bool)typeof(MainForm).GetProperty("CanStartRadio",flags).GetValue(form,null));
             }
         });

@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.69.0")]
-[assembly: AssemblyFileVersion("0.9.69.0")]
+[assembly: AssemblyVersion("0.9.70.0")]
+[assembly: AssemblyFileVersion("0.9.70.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.69";
+        const string ModuleVersion = "0.9.70";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -1288,11 +1288,13 @@ namespace JtdxAutoCq
             priorities.Text = engine.Options.PriorityDxcc.Length == 0 ? "Приоритетные DXCC"
                 : "Приоритетные DXCC  ·  " + engine.Options.PriorityDxcc.Length;
             if (!demo) { open.Enabled = restore.Enabled = !jtdxPresent && !engine.Armed && repair==null; }
-            optionsHint.Text = engine.Armed ? "Параметры сеанса можно изменить после его завершения."
+            bool trip=meterProfile && meterHistory.Locked;
+            bool blocked=cat!=null && (!engine.Armed || engine.Paused) && !CanStartRadio;
+            if (!blocked && !trip) optionsHint.Text = engine.Armed ? "Параметры сеанса можно изменить после его завершения."
                 : !demo && jtdxPresent ? "Для изменения числа повторов 73 и вызовов закройте JTDX. Остальные поля доступны."
                 : "Задайте число повторов 73 и вызовов перед подготовкой JTDX.";
-            status.ForeColor = engine.Armed ? Teal : Slate;
-            if (engine.Awaiting73)
+            if (!trip) status.ForeColor = engine.Armed ? Teal : Slate;
+            if (!trip && engine.Awaiting73)
                 status.Text = "Ожидаю 73 от " + engine.WaitingCall + ". Повторов без ответа — "
                     + engine.SilentTerminalRepeats + " из " + engine.Options.Wait73Periods + ".";
             bool connected = demo || client != null && (DateTime.UtcNow - lastSeen).TotalSeconds < 35;
@@ -1317,7 +1319,14 @@ namespace JtdxAutoCq
                     : engine.Expeditions != null ? "    ·    Поиск экспедиций"
                     : engine.Monitoring ? "    ·    Целей мониторинга  " + targetCount
                     : "    ·    Очередь  " + engine.Waiting.Rows.Count + "    ·    CQ без ответа  " + engine.UnansweredCqs + "/" + engine.Options.CqAttemptsBeforeSearch);
-            if(engine.Finishing)
+            if (trip) ShowMeterInterlock();
+            else if (blocked)
+            {
+                sessionInfo.Text="Запуск заблокирован"; sessionInfo.ForeColor=Amber;
+                optionsHint.Text=usb!=null && usb.Fault && (CatNative || usb.Busy || repairBlocked) ? usbNote : CatNote;
+                if (usb!=null && (usb.Busy || repairBlocked)) status.Text=usbNote;
+            }
+            else if(engine.Finishing)
             {sessionInfo.Text="Завершаю QSO и очередь";sessionInfo.ForeColor=Amber;}
             else if(engine.Armed)
             {
@@ -1327,13 +1336,6 @@ namespace JtdxAutoCq
                     (int)remaining.TotalHours,remaining.Minutes,remaining.Seconds);sessionInfo.ForeColor=Mint;
             }
             else{sessionInfo.Text="AutoCQ выключен";sessionInfo.ForeColor=counts.ForeColor;}
-            if (cat != null && (!engine.Armed || engine.Paused) && !CanStartRadio)
-            {
-                sessionInfo.Text="Запуск заблокирован"; sessionInfo.ForeColor=Amber;
-                optionsHint.Text=usb!=null && usb.Fault && (CatNative || usb.Busy || repairBlocked) ? usbNote : CatNote;
-                if (usb!=null && (usb.Busy || repairBlocked)) status.Text=usbNote;
-            }
-            ShowMeterInterlock();
             if (queueUiDirty) RefreshQueue();
             if(cqUiDirty || DateTime.UtcNow>=nextCqRefresh)RefreshCqs();
             if(DateTime.UtcNow>=nextTimeoutRefresh)RefreshMonitorTimeouts();
@@ -1377,6 +1379,8 @@ namespace JtdxAutoCq
                     x.WriteElementString("RadioStartAllowed", (RemoteConnected() && CanStartRadio).ToString());
                     x.WriteElementString("MeterProtection", MeterProtectionEnabled.ToString());
                     x.WriteElementString("MeterTrip", meterHistory.Trip);
+                    x.WriteElementString("MeterResetAllowed", CanResetMeter.ToString());
+                    x.WriteElementString("MeterResetBlock", meterHistory.Locked ? MeterResetBlock : "");
                     x.WriteElementString("MeterRetry",meterHistory.Checking.ToString());
                     x.WriteElementString("ReceiverOvf",meterHistory.Checking || meterHistory.Live==null || meterHistory.Live.Ovf<0 ? "unknown" :
                         meterHistory.Live.Ovf==1 ? "overload" : "clear");

@@ -6,6 +6,7 @@ namespace JtdxAutoCq
     {
         StationRepair repair;
         bool repairBlocked;
+        bool VerifyingRx { get { return repair!=null && repair.VerifyOnly; } }
         const int CheckWindow=110000;
         bool RepairDial { get { return repair!=null && repair.Restarted && usb!=null && usb.State=="checking"; } }
         bool RepairClosing { get { return repair!=null && repair.Closing; } }
@@ -53,7 +54,7 @@ namespace JtdxAutoCq
             task.InFlight=false;
             task.Next=now+UsbRecovery.RetryMs;
             task.Decide(now,0,false,false,AudioLink.Unknown,false,false,true);
-            p.VerifyUntil=now+CheckWindow;
+            if (!task.VerifyOnly) p.VerifyUntil=now+CheckWindow;
             p.Sample(now,false,false,false,false);
             if (cat!=null) cat.Invalidate();
             RequestRecoveryStatus(now);
@@ -79,6 +80,8 @@ namespace JtdxAutoCq
             if (p.State!="checking" || !usbPermission.Saved || !StationIdle ||
                 engine.Status!=null && (engine.Status.Watchdog || engine.Status.TxEnabled || engine.Status.Transmitting))
             { EndRepair("Состояние станции изменилось. Проверьте TX на трансивере."); return; }
+            if (task.VerifyOnly && now>=p.VerifyUntil)
+            { EndRepair("Не удалось повторно подтвердить приём, CAT и звук. Проверьте TX и подключение JTDX."); return; }
             // Never replay a close, launch or settings change. A hung read can
             // be isolated once. Do not accumulate blocked COM threads.
             if (channel.TimedOut(now) && !task.Closing && !correctingDial &&
@@ -112,6 +115,8 @@ namespace JtdxAutoCq
 
         void RunRepairStep(StationRepair task,UsbRecovery p,RepairStep step,long now)
         {
+            if (task.VerifyOnly && step!=RepairStep.Observe)
+            { EndRepair("Разрешена только проверка приёма."); return; }
             int epoch=usbEpoch;
             var target=usbTarget;
             var lane=channel;
@@ -177,7 +182,7 @@ namespace JtdxAutoCq
                                 {
                                     result.Standard=StationClients.StandardProfile(new IniFile(profile));
                                     result.Sound=RadioAudio.Check(result.Target.CodecId,pid);
-                                    if (result.Sound==AudioLink.Silent && result.Standard && valid())
+                                    if (!task.VerifyOnly && result.Sound==AudioLink.Silent && result.Standard && valid())
                                         result.ErrorClosed=StationClients.DismissAudioError(pid,valid);
                                 }
                             }
@@ -246,12 +251,31 @@ namespace JtdxAutoCq
                 return;
             }
             if (r.ErrorClosed) Log("JTDX · Закрыто сообщение об ошибке SoundInput.");
-            bool rx=now-sample<5500 && r.Radio!=null && r.Radio.Receive && r.Radio.Online && r.Radio.Hertz>0;
+            if (r.Status==5)
+            {
+                if (RemoteConnected()) SendHalt();
+                if (step==RepairStep.Observe && meterHistory.Locked && UsbIdle && !task.Closing)
+                {
+                    // The first cached PTT after opening OmniRig may still be unknown.
+                    // Stop all active repair and discard earlier RX confirmations.
+                    if (!task.VerifyOnly) p.VerifyUntil=now+CheckWindow;
+                    task.WaitForReceive(now);
+                    p.Sample(now,false,false,false,true);
+                    usbFreshAfter=DateTime.UtcNow;
+                    if (cat!=null) cat.Invalidate();
+                    RequestRecoveryStatus(now);
+                    RepairNote(task.Stage);
+                    return;
+                }
+            }
+            bool rx=r.Status==4 && r.Target!=null && now>=sample && now-sample<5500 &&
+                r.Radio!=null && r.Radio.Receive && r.Radio.Online && r.Radio.Hertz>0;
             if (check!=null && check==cat) check.Radio(catEpoch,sample,rx ? r.Radio : null);
             bool ready=rx && check!=null && check==cat && check.Epoch==catEpoch && RemoteConnected() &&
                 nativeStatusSeen && !StartupBusy && usbLastStatus>usbFreshAfter &&
                 check.Ready(now,(long)engine.Status.Frequency) && r.Radio.Hertz==(long)engine.Status.Frequency;
-            if (r.Status==5 && RemoteConnected()) SendHalt();
+            if (task.VerifyOnly) ready=ready && meterHistory.Last>task.UncertainAt &&
+                meterHistory.FreshRx(now) && meterHistory.Live.Hertz==r.Radio.Hertz;
             bool canBind=p.CanRebind(now) && RemoteConnected() && nativeStatusSeen;
             var next=task.Decide(now,r.Status,rx,ready,r.Sound,canBind,r.Standard && RecoveryRx(),UsbIdle,r.DesktopIdle);
             if (r.Target==null) task.Stage="Устройство IC-7300 ещё не вернулось в Windows. Проверьте USB.";
@@ -260,11 +284,11 @@ namespace JtdxAutoCq
             {
                 // Waiting for the radio or CAT must not consume the time needed
                 // to check audio once the link is back. Do not renew any reset.
-                p.VerifyUntil=now+CheckWindow;
+                if (!task.VerifyOnly) p.VerifyUntil=now+CheckWindow;
                 if (!rx) task.Next=now+task.ProbeDelay(now);
                 RequestRecoveryStatus(now);
             }
-            if (rx && r.Sound==AudioLink.Active && check!=null && check==cat && check.Epoch==catEpoch &&
+            if (!task.VerifyOnly && rx && r.Sound==AudioLink.Active && check!=null && check==cat && check.Epoch==catEpoch &&
                 RemoteConnected() && nativeStatusSeen && check.AnotherSeries(now))
                 Log("IC-7300 снова подтвердил приём. Продолжаю восстановление CAT в JTDX.");
             RepairNote(task.Stage);
