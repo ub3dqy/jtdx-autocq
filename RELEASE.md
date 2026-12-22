@@ -1,17 +1,19 @@
-# AutoCQ 0.9.72
+# AutoCQ 0.9.73
 
 ## Русский
 
-Исправлена кнопка **BYPASS** в окне «Приборы IC-7300». В 0.9.71 она подсвечивалась сразу при ответе OFF. В этом состоянии нажатие могло включить тюнер.
+В «Приборах IC-7300» короткое и долгое нажатия TUNER вынесены на две кнопки. Обе работают одним щелчком.
 
-- Теперь **BYPASS** всегда запрашивает отключение тюнера. Для автоматического согласования по-прежнему есть отдельная кнопка **TUNER**.
-- Бирюзовый цвет показывает переход IC-7300 из ON в OFF после команды на той же частоте. Если статус остался прежним, панель сообщает «Обход не подтверждён».
-- Журнал показывает частоту, запрошенную команду, ответ и последующие показания. Для проверки внешнего тюнера сверьтесь с его индикатором Bypass. IC-7300 не сообщает положение реле LDG.
+- **Включить BYPASS / Выйти из BYPASS** соответствует короткому нажатию. AutoCQ переключает тюнер IC-7300 между ON и OFF. В версии 0.9.72 повторный щелчок снова отправлял OFF.
+- **TUNER · Настроить** соответствует удержанию. Команда запускает согласование с кратковременной передачей.
+
+Надпись слева показывает действие следующего щелчка. Рядом виден ответ IC-7300. Если после OFF трансивер сообщил о настройке, на панели останется сообщение. На внешнем LDG проверьте индикатор Bypass. IC-7300 не передаёт положение его реле.
 
 ## English
 
-Fixed **BYPASS** in the IC-7300 meter window. In 0.9.71 an initial OFF reading lit the button, and clicking it could switch the tuner on.
+The IC-7300 meter window has two separate buttons for the radio’s TUNER key. Both take a single click.
 
-- **BYPASS** now requests tuner OFF every time. **TUNER** still starts a matching cycle.
-- A turquoise button shows that the IC-7300 changed from ON to OFF after the request on the same frequency. An unchanged reading leaves bypass unconfirmed.
-- The log records the frequency, request, reply and subsequent readings. Check the Bypass LED on the external tuner. The IC-7300 does not report the LDG relay positions.
+- **Включить BYPASS / Выйти из BYPASS** corresponds to a short press. It toggles the IC-7300 tuner between ON and OFF. In 0.9.72 a second click sent OFF again.
+- **TUNER · Настроить** corresponds to a long press. It starts a matching cycle with a brief transmission.
+
+The left button shows what the next click will do. The adjacent text shows the IC-7300 reply. If the meters detect tuning after OFF, the panel keeps a notice visible. Check the Bypass LED on the external LDG. The IC-7300 does not report its relay positions.

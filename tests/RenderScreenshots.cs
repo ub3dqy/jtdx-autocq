@@ -106,7 +106,7 @@ static class RenderScreenshots
                     Save(form,Path.Combine(directory,"ic7300-power.png"));
                 using (var form=(Form)Invoke(main,"LimitsDemoForm"))
                     Save(form,Path.Combine(directory,"ic7300-protection.png"));
-                foreach (string state in new[] {"tx","rx","blocked","lost","ovf","usb","recover","retry","bypass","off"})
+                foreach (string state in new[] {"tx","rx","blocked","lost","ovf","usb","recover","retry","bypass","off","tuner","retuned"})
                     using (var form=(Form)Invoke(main,"MeterDemoForm",state))
                         Save(form,Path.Combine(directory,"ic7300-meters"+(state=="tx" ? "" : "-"+state)+".png"));
             }

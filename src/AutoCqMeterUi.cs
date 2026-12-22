@@ -164,9 +164,17 @@ namespace JtdxAutoCq
                     Po=114,Swr=22,Alc=0,Comp=0,Vd=150,Id=108 };
                 history.Accept(tx,0,0,t);
                 if (state=="tx") return;
-                if (state=="bypass" || state=="off" || state=="tuner")
+                if (state=="bypass" || state=="off" || state=="tuner" || state=="retuned")
                 {
                     if (state=="bypass") feedback.Accepted(TunerState.On,3573000,1200);
+                    if (state=="tuner") feedback.Accepted(TunerState.Off,3573000,1200);
+                    if (state=="retuned")
+                    {
+                        history.Accept(new MeterFrame { Hertz=3573000,Tuner=TunerState.Off },500,500,t);
+                        RefreshTuner();
+                        history.Accept(new MeterFrame { Hertz=3573000,Tuner=TunerState.Tuning },1100,1100,t);
+                        RefreshTuner();
+                    }
                     history.Accept(new MeterFrame { Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,
                         Signal=143,Ovf=0,Vd=157,Id=14,Tuner=state=="tuner" ? TunerState.On : TunerState.Off },
                         2000,2000,t.AddSeconds(2));

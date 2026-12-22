@@ -9,7 +9,7 @@ namespace JtdxAutoCq
         sealed partial class MeterDialog
         {
             readonly Button bypass=new Button { Name="icomBypass", Text="BYPASS" };
-            readonly Button tune=new Button { Name="icomTune", Text="TUNER" };
+            readonly Button tune=new Button { Name="icomTune", Text="TUNER · Настроить" };
             readonly Label tunerNote=new Label { Name="icomTunerState", AutoEllipsis=true,
                 TextAlign=ContentAlignment.MiddleLeft };
             volatile int tunerRequest;
@@ -17,7 +17,8 @@ namespace JtdxAutoCq
             readonly BypassFeedback feedback=new BypassFeedback();
             TunerState requestedFrom, lastState;
             int requestedHz, lastHz;
-            bool requestedTune, logNextState;
+            bool requestedTune, logNextState, tunedAfterOff;
+            long lastReading;
             TunerState shown;
             int shownHz;
             long shownAt;
@@ -27,15 +28,15 @@ namespace JtdxAutoCq
                 var row=new Panel { BackColor=Color.FromArgb(13,35,52),
                     Anchor=AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
                 row.SetBounds(0,452,740,48);
-                bypass.SetBounds(16,7,116,34);
-                tune.SetBounds(140,7,116,34);
-                tunerNote.SetBounds(273,3,452,42);
+                bypass.SetBounds(16,6,150,36);
+                tune.SetBounds(174,6,154,36);
+                tunerNote.SetBounds(342,3,384,42);
                 tunerNote.Anchor=AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
                 row.Controls.AddRange(new Control[]{bypass,tune,tunerNote});
                 Controls.Add(row);
                 var tips=new ToolTip();
-                tips.SetToolTip(bypass,"Запросить обход. Бирюзовый цвет означает переход IC-7300 из ON в OFF. Сверьте Bypass на внешнем тюнере.");
-                tips.SetToolTip(tune,"Начать автоматическое согласование. IC-7300 кратковременно включит передачу.");
+                tips.SetToolTip(bypass,"Короткое нажатие TUNER. Переключить ON ↔ OFF на IC-7300. На внешнем тюнере проверьте индикатор Bypass.");
+                tips.SetToolTip(tune,"Как удержание TUNER. Один щелчок запускает согласование с кратковременной передачей.");
                 bypass.Click+=delegate { main.Guard(()=>SendTuner(false)); };
                 tune.Click+=delegate { main.Guard(()=>SendTuner(true)); };
                 bypass.HelpRequested+=TunerHelp;
@@ -63,22 +64,35 @@ namespace JtdxAutoCq
                 bool pending=pendingUntil!=0;
                 shownAt=history.Last;
                 shownHz=history.Live==null ? 0 : history.Live.Hertz;
-                shown=!pending && FreshTuner(now,shownAt) ? history.Live.Tuner : TunerState.Unknown;
+                var reading=FreshTuner(now,shownAt) ? history.Live.Tuner : TunerState.Unknown;
+                shown=pending ? TunerState.Unknown : reading;
                 bool checking=feedback.Checking;
-                feedback.Observe(shown,shownHz,shownAt,main.demo ? shownAt : now);
-                bool direct=feedback.Changed, tuning=shown==TunerState.Tuning;
-                if (!main.demo && shown!=TunerState.Unknown && (logNextState || shown!=lastState ||
-                    shownHz!=lastHz || checking && !feedback.Checking))
+                feedback.Observe(reading,shownHz,shownAt,main.demo ? shownAt : now);
+                bool direct=feedback.Confirmed && shown==TunerState.Off, tuning=shown==TunerState.Tuning;
+                if (shownHz!=lastHz || history.Live==null || history.Checking ||
+                    shownAt-lastReading>=MeterHistory.StaleMs)
                 {
-                    main.DiagnosticEvent("IC-7300 · 1C01 · "+shownHz+" Гц · "+shown+
-                        (direct ? " · BYPASS, переход ON → OFF" :
-                        feedback.Unchanged ? " · BYPASS, состояние не изменилось" : ""));
+                    tunedAfterOff=false;
+                    lastState=TunerState.Unknown;
+                }
+                if (shown!=TunerState.Unknown)
+                {
+                    if (tuning && lastState==TunerState.Off) tunedAfterOff=true;
+                    if (!main.demo && (logNextState || shown!=lastState || shownHz!=lastHz ||
+                        checking && !feedback.Checking))
+                        main.DiagnosticEvent("IC-7300 · 1C01 · "+shownHz+" Гц · "+shown+
+                            (history.Live.Tx ? " · TX" : " · RX")+
+                            (tuning && tunedAfterOff ? " · настройка после OFF" :
+                            feedback.Confirmed ? " · BYPASS, IC-7300 подтвердил переключение" :
+                            feedback.Unchanged ? " · BYPASS, состояние не изменилось" : ""));
                     lastState=shown;
                     lastHz=shownHz;
+                    lastReading=shownAt;
                     logNextState=false;
                 }
-                bool enabled=IcomTuner.Ready(shown) && !history.Live.Tx && now>=errorUntil;
+                bool enabled=IcomTuner.Ready(shown) && !feedback.Checking && !history.Live.Tx && now>=errorUntil;
                 bypass.Enabled=tune.Enabled=enabled;
+                bypass.Text=!enabled ? "BYPASS" : shown==TunerState.On ? "Включить BYPASS" : "Выйти из BYPASS";
                 var idle=Color.FromArgb(29,60,78);
                 var border=Color.FromArgb(64,112,132);
                 var gold=Color.FromArgb(255,202,105);
@@ -87,14 +101,17 @@ namespace JtdxAutoCq
                 if (tune.BackColor!=(tuning ? gold : idle))
                     StyleButton(tune,tuning ? gold : idle,tuning ? Ink : Color.White,tuning ? gold : border);
                 tunerNote.ForeColor=now<errorUntil ? Color.Salmon : direct ? Mint :
-                    tuning || feedback.Unchanged ? gold : Color.FromArgb(201,226,240);
+                    tuning || feedback.Unchanged || tunedAfterOff ? gold : Color.FromArgb(201,226,240);
                 tunerNote.Text=pending ? "Отправляю команду…" :
                     now<errorUntil ? "Нет подтверждения команды IC-7300" :
-                    direct ? "IC-7300 · ON → OFF. Проверьте Bypass на тюнере" :
+                    direct ? "IC-7300 подтвердил OFF\nПроверьте Bypass на внешнем тюнере" :
                     tuning ? "Идёт настройка антенны…" :
                     feedback.Checking ? "Проверяю ответ на BYPASS…" :
-                    feedback.Unchanged ? "IC-7300 · "+(shown==TunerState.On ? "ON" : "OFF")+" без изменений. Обход не подтверждён" :
-                    shown==TunerState.Off ? "IC-7300 · OFF. Обход не подтверждён" :
+                    feedback.Unchanged ? "IC-7300 остался в "+(shown==TunerState.On ? "ON" : "OFF")+" · Нет переключения" :
+                    tunedAfterOff && IcomTuner.Ready(shown) ? "После OFF была настройка · Сейчас "+
+                        (shown==TunerState.On ? "ON" : "OFF")+"\nПроверьте Bypass на внешнем тюнере" :
+                    feedback.Confirmed ? "IC-7300 подтвердил ON · Тюнер включён" :
+                    shown==TunerState.Off ? "IC-7300 · OFF\nПроверьте Bypass на внешнем тюнере" :
                     shown==TunerState.On ? "IC-7300 · Тюнер включён" :
                     history.Live!=null && shownAt<=readAfter && now>=readAfter && now-readAfter<1500 ?
                         "Проверяю состояние тюнера…" : "Нет данных о тюнере";
@@ -102,7 +119,7 @@ namespace JtdxAutoCq
 
             bool CanRequestTuner(long now)
             {
-                return pendingUntil==0 && now>=errorUntil && now>=nextClick &&
+                return pendingUntil==0 && !feedback.Checking && now>=errorUntil && now>=nextClick &&
                     IcomTuner.Ready(shown) && FreshTuner(now,shownAt) &&
                     !history.Live.Tx && history.Live.Hertz==shownHz;
             }
@@ -119,7 +136,7 @@ namespace JtdxAutoCq
                 requestedHz=shownHz;
                 requestedTune=start;
                 main.DiagnosticEvent("IC-7300 · "+(start ? "TUNER" : "BYPASS")+" · "+requestedHz+" Гц · до запроса "+expected+
-                    " · команда "+IcomTuner.Command(start));
+                    " · команда "+IcomTuner.Command(start,expected));
                 nextClick=now+SystemInformation.DoubleClickTime;
                 int hz=shownHz, epoch=main.meterEpoch, dial=main.dialEpoch, request=++tunerRequest;
                 var lane=main.channel;
@@ -153,9 +170,17 @@ namespace JtdxAutoCq
                 readAfter=now;
                 errorUntil=sent ? 0 : now+3000;
                 main.nextMeter=Math.Min(main.nextMeter,now+300);
+                // A new local command ends the previous observation. A requested
+                // match should not be reported as spontaneous tuning after OFF.
+                if (sent)
+                {
+                    tunedAfterOff=false;
+                    lastState=TunerState.Unknown;
+                }
                 if (sent && !requestedTune) feedback.Accepted(requestedFrom,requestedHz,now);
+                else feedback.Clear();
                 logNextState=true;
-                if (!main.demo) main.DiagnosticEvent("IC-7300 · "+IcomTuner.Command(requestedTune)+" · "+result+
+                if (!main.demo) main.DiagnosticEvent("IC-7300 · "+IcomTuner.Command(requestedTune,requestedFrom)+" · "+result+
                     (sent ? ". Проверяю состояние." : ". Проверьте состояние на аппарате."));
             }
         }
