@@ -17,7 +17,7 @@ namespace JtdxAutoCq
             meterHistory.Limits=preferences.IcomProtection;
             meterHistory.Trip=preferences.IcomTrip ?? "";
             MeterBadge(meterHistory.Locked,false);
-            updatesTip.SetToolTip(meterButton,"Открыть КСВ, выходную мощность и другие приборы IC-7300");
+            updatesTip.SetToolTip(meterButton,"Приборы IC-7300, BYPASS и автоматическая настройка антенны");
             meterButton.Click+=delegate { Guard(delegate {
                 if (meters==null)
                 {
@@ -53,7 +53,7 @@ namespace JtdxAutoCq
                 dialog.ShowDialog(meters==null ? (Form)this : meters);
         }
 
-        sealed class MeterDialog : Form
+        sealed partial class MeterDialog : Form
         {
             readonly MainForm main;
             readonly MeterHistory history;
@@ -77,8 +77,8 @@ namespace JtdxAutoCq
                 StartPosition=FormStartPosition.CenterScreen;
                 BackColor=Color.FromArgb(18,38,55);
                 ForeColor=Color.White;
-                ClientSize=new Size(740,504);
-                MinimumSize=new Size(574,438);
+                ClientSize=new Size(740,552);
+                MinimumSize=new Size(574,486);
                 display=new MeterDisplay(history,owner.demo);
                 display.SetBounds(0,0,740,452);
                 display.Anchor=AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom;
@@ -103,17 +103,18 @@ namespace JtdxAutoCq
                 StyleButton(restore,Color.FromArgb(15,91,91),Color.White,Color.FromArgb(80,202,198));
                 restore.Click+=delegate { if (!main.demo) main.Guard(()=>main.ConfirmLocalRecovery(this)); };
                 recovery.Controls.Add(restore);
+                AddTunerControls();
                 var pin=new CheckBox { Text="Поверх окон" };
-                pin.SetBounds(20,461,131,32);
+                pin.SetBounds(20,509,131,32);
                 pin.Anchor=AnchorStyles.Bottom | AnchorStyles.Left;
                 pin.CheckedChanged+=delegate { TopMost=pin.Checked; };
                 Controls.Add(pin);
                 var help=new Button { Text="Справка" };
-                help.SetBounds(649,461,77,33);
+                help.SetBounds(649,509,77,33);
                 var limits=new Button { Text="Настройки защиты" };
-                limits.SetBounds(340,461,159,33);
+                limits.SetBounds(340,509,159,33);
                 limits.Click+=delegate { main.Guard(main.ShowMeterLimits); };
-                clear.SetBounds(507,461,134,33);
+                clear.SetBounds(507,509,134,33);
                 foreach (Button b in new[] {help,clear,limits})
                 {
                     b.Anchor=AnchorStyles.Bottom | AnchorStyles.Right;
@@ -134,6 +135,7 @@ namespace JtdxAutoCq
             internal void RefreshMeters()
             {
                 if (IsDisposed) return;
+                RefreshTuner();
                 clear.Text=history.Locked ? "Сбросить защиту" : "Снять отметку";
                 string block=!history.Locked ? "" : !main.demo ? main.MeterResetBlock :
                     previewBlocked ? PrepareAgain : history.Live==null || history.Live.Tx ? "Проверьте TX на аппарате." : "";
@@ -158,10 +160,17 @@ namespace JtdxAutoCq
             void Demo(string state)
             {
                 var t=new DateTime(2026,1,1,17,45,0,DateTimeKind.Utc);
-                var tx=new MeterFrame { Tx=true,Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,
+                var tx=new MeterFrame { Tx=true,Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,Tuner=TunerState.On,
                     Po=114,Swr=22,Alc=0,Comp=0,Vd=150,Id=108 };
                 history.Accept(tx,0,0,t);
                 if (state=="tx") return;
+                if (state=="bypass" || state=="tuner")
+                {
+                    history.Accept(new MeterFrame { Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,
+                        Signal=143,Ovf=0,Vd=157,Id=14,Tuner=state=="bypass" ? TunerState.Bypass : TunerState.On },
+                        2000,2000,t.AddSeconds(2));
+                    return;
+                }
                 if (state=="retry")
                 {
                     history.Contact(2750,true,tx.Hertz);

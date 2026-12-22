@@ -282,6 +282,7 @@ namespace JtdxAutoCq
             int epoch=meterEpoch;
             int emergency=linked ? h.EmergencyFrequency(now) : 0;
             bool details=emergency==0 && now>=retryMeterDetails && (h.Live==null || now-h.Last<1200);
+            bool pollTuner=meters!=null;
             waitingDetails=details;
             DateTime utc=DateTime.UtcNow;
             IcomWorker(delegate {
@@ -298,7 +299,8 @@ namespace JtdxAutoCq
                             core=>IcomReturn(delegate {
                                 if (pendingMeter==lane && valid() && !MeterSuspended)
                                     OnMeterFrame(core,now,icomClock.ElapsedMilliseconds,utc);
-                            }));
+                            }),
+                            ()=>pollTuner && valid() && icomClock.ElapsedMilliseconds-now<MeterBudget-350);
                 }
                 catch (Exception) { } // The UI clock expires old data independently of this worker.
                 IcomReturn(delegate {

@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.70 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.71 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -78,6 +78,19 @@ The S-meter appears on receive. ALC and compression appear on transmit. The righ
 On receive, **OVF** shows whether the IC-7300 detected receiver overload. A red bar indicates overload. «Нет данных» means no reading is available. AutoCQ logs when overload appears and clears. An OVF indication alone cannot explain a USB dropout.
 
 ![The IC-7300 has detected receiver overload](docs/ic7300-meters-ovf.png)
+
+#### BYPASS and TUNER
+
+On receive, use the two buttons below the meters. Both work through OmniRig Rig 1. A single click is enough.
+
+- **BYPASS** toggles tuner bypass. A turquoise button and **«IC-7300 · BYPASS включён»** mean the radio reports bypass. Click **BYPASS** again to put the tuner back in line.
+- **TUNER** starts the radio’s own matching cycle immediately. The radio transmits briefly. Choose a clear frequency and make sure the antenna is connected. You can leave JTDX’s Tune button alone.
+
+![IC-7300 reporting tuner bypass](docs/ic7300-meters-bypass.png)
+
+**TUNER** turns yellow when the radio reports tuning in progress. The next poll picks up changes made on the radio or when switching bands. Both buttons are unavailable during transmission. The highlight clears if readings are lost. AutoCQ never retries a command automatically.
+
+When first using an external LDG AT-200ProII, compare the panel with the **Bypass** LED on the LDG. AutoCQ receives the IC-7300’s tuner status. The external relay positions are not reported separately. Use SWR to check the match.
 
 ### IC-7300 transmit protection
 

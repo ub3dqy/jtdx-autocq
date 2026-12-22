@@ -1,17 +1,19 @@
-# AutoCQ 0.9.70
+# AutoCQ 0.9.71
 
 ## Русский
 
-Исправлена блокировка кнопки «Сбросить защиту», когда IC‑7300 подтверждал приём с задержкой после переподключения OmniRig.
+В окне **«Приборы IC-7300»** под шкалами появились две кнопки для работы на приёме.
 
-- Если после обрыва при передаче OmniRig ещё не подтверждает приём, проверьте TX на аппарате. AutoCQ продолжит проверку до 110 секунд без повторного сброса USB и перезапуска JTDX.
-- Когда IC‑7300 и JTDX дважды подтвердят приём на одной частоте и проверка звука пройдёт, тревогу можно будет сбросить вручную. Если восстановление не удалось, «Приборы» подскажут дальнейшие действия.
-- Во время тревоги показания больше не сменяются прочерками между частями одного опроса. Пороги защиты не изменились. Автомат остаётся выключенным.
+- **BYPASS** включает и выключает обход тюнера. Когда IC-7300 подтверждает обход, кнопка подсвечивается бирюзовым.
+- **TUNER** одним нажатием запускает автоматическое согласование. Трансивер кратковременно включает передачу.
+
+Панель показывает состояние тюнера по ответу IC-7300. Если связь пропадает, подсветка гаснет. При первом использовании внешнего тюнера сверьте индикацию с ним. Настройки защиты и RF POWER не менялись.
 
 ## English
 
-Fixed a disabled Reset protection button when the IC‑7300 took longer to confirm receive after an OmniRig reconnect.
+The **IC-7300 meters** window has two new buttons below the scales. Use them on receive.
 
-- If OmniRig cannot confirm receive after a TX dropout, check TX on the radio. AutoCQ keeps checking for up to 110 seconds without another USB reset or JTDX restart.
-- After two receive checks with matching frequencies, working CAT and an active JTDX audio input, you can reset the alarm manually. If recovery fails, the meters explain the next steps.
-- Meter readings stay visible between parts of a single poll during an alarm. Protection thresholds are unchanged. Automation stays off.
+- **BYPASS** toggles tuner bypass. The button turns turquoise when the IC-7300 reports bypass.
+- **TUNER** starts a matching cycle with one click. The radio transmits briefly.
+
+The panel displays the tuner state reported by the IC-7300. The highlight clears if the connection drops. When first using an external tuner, compare the indication with its own bypass light. Protection settings and RF POWER are unchanged.

@@ -306,7 +306,8 @@ namespace JtdxAutoCq
             if (!valid()) throw new OperationCanceledException();
             rig.SendCustomCommand(bytes,size,"");
             var clock = Stopwatch.StartNew();
-            while (received == null && clock.ElapsedMilliseconds < 1200 && (access==Access.Control || valid()))
+            int timeout=access==Access.Meter && body=="1C01" ? 300 : 1200;
+            while (received == null && clock.ElapsedMilliseconds < timeout && (access==Access.Control || valid()))
             { Application.DoEvents(); Thread.Sleep(8); }
             if (replySize == 0) return "";
             if (received == null) throw new TimeoutException();
@@ -329,13 +330,27 @@ namespace JtdxAutoCq
             });
         }
 
+        // Only the two local meter buttons call this. Web commands and the
+        // read-only meter transport have no tuner write operation.
+        internal bool SetTuner(bool tune,TunerState shown,int hz,Func<bool> permitted)
+        {
+            return WithRig(permitted,false,()=>IcomTuner.Send(tune,shown,hz,Query,permitted));
+        }
+
         internal MeterFrame ReadMeters(Func<bool> permitted,bool details,int emergencyHz,
-            Action<bool,int> contact,Action<MeterFrame> protection)
+            Action<bool,int> contact,Action<MeterFrame> protection,Func<bool> pollTuner)
         {
             return WithRig<MeterFrame>(permitted,null,delegate {
                 var f=IcomMeters.Read(MeterQuery,details && emergencyHz==0,contact,protection);
                 if (f!=null && f.Tx && emergencyHz>0 && f.Hertz==emergencyHz && permitted())
                     EmergencyReceive(emergencyHz);
+                // Optional, after all normal measurements. Keep a complete
+                // frame even if the radio does not answer this extra query.
+                if (f!=null && emergencyHz==0 && details && pollTuner())
+                {
+                    try { f.Tuner=IcomTuner.Read(MeterQuery); }
+                    catch (Exception) { f.Tuner=TunerState.Unknown; }
+                }
                 return f; // Pre-command TX. Only a later poll can confirm RX.
             });
         }

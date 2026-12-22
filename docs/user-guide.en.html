@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.70 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.71 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -45,6 +45,15 @@
 <p>The S-meter appears on receive. ALC and compression appear on transmit. The right side shows voltage (Vd) and current (Id). When CAT is slow, AutoCQ temporarily skips the extra meters. <strong>«Последний TX»</strong> (Last TX) keeps the time, frequency and highest sampled Po and SWR from the last transmission.</p>
 <p>On receive, <strong>OVF</strong> shows whether the IC-7300 detected receiver overload. A red bar indicates overload. «Нет данных» means no reading is available. AutoCQ logs when overload appears and clears. An OVF indication alone cannot explain a USB dropout.</p>
 <p><img loading="lazy" src="ic7300-meters-ovf.png" alt="The IC-7300 has detected receiver overload"></p>
+<h4 id="ic7300-tuner">BYPASS and TUNER</h4>
+<p>On receive, use the two buttons below the meters. Both work through OmniRig Rig 1. A single click is enough.</p>
+<ul>
+<li><strong>BYPASS</strong> toggles tuner bypass. A turquoise button and <strong>«IC-7300 · BYPASS включён»</strong> mean the radio reports bypass. Click <strong>BYPASS</strong> again to put the tuner back in line.</li>
+<li><strong>TUNER</strong> starts the radio’s own matching cycle immediately. The radio transmits briefly. Choose a clear frequency and make sure the antenna is connected. You can leave JTDX’s Tune button alone.</li>
+</ul>
+<p><img loading="lazy" src="ic7300-meters-bypass.png" alt="IC-7300 reporting tuner bypass"></p>
+<p><strong>TUNER</strong> turns yellow when the radio reports tuning in progress. The next poll picks up changes made on the radio or when switching bands. Both buttons are unavailable during transmission. The highlight clears if readings are lost. AutoCQ never retries a command automatically.</p>
+<p>When first using an external LDG AT-200ProII, compare the panel with the <strong>Bypass</strong> LED on the LDG. AutoCQ receives the IC-7300’s tuner status. The external relay positions are not reported separately. Use SWR to check the match.</p>
 <h3 id="ic7300-protection">IC-7300 transmit protection</h3>
 <p>Protection is on by default when JTDX uses the IC-7300 through OmniRig Rig 1. Keep AutoCQ running. You can close the meter window. Protection covers FT8 and FT4, including calls made manually in JTDX, monitoring, award and expedition searches and sessions started from the website.</p>
 <p>To change the limits, stop automation and wait for receive. Open <strong>«Приборы IC-7300» → «Настройки защиты»</strong> (Meters → Protection settings) or <strong>«Журнал и дипломы → IC-7300 · Защита передачи»</strong>. Set your limits and click <strong>«Сохранить»</strong> (Save). Your choices survive restarts.</p>

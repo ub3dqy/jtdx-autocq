@@ -117,6 +117,7 @@ $entries = [ordered]@{
     'docs/ic7300-usb.png' = 'docs/ic7300-usb.png'
     'docs/ic7300-power.png' = 'docs/ic7300-power.png'
     'docs/ic7300-meters.png' = 'docs/ic7300-meters.png'
+    'docs/ic7300-meters-bypass.png' = 'docs/ic7300-meters-bypass.png'
     'docs/ic7300-protection.png' = 'docs/ic7300-protection.png'
     'docs/ic7300-meters-rx.png' = 'docs/ic7300-meters-rx.png'
     'docs/ic7300-meters-blocked.png' = 'docs/ic7300-meters-blocked.png'

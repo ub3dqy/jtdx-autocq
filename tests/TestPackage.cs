@@ -20,7 +20,7 @@ static class TestPackage
                 "station-reason-demo.png", "session-summary-demo.png", "busy-caller-demo.png", "awards-demo.png", "award-goals-demo.png",
                 "ic7300-usb.png", "ic7300-wait.png", "ic7300-power.png", "ic7300-meters.png", "ic7300-meters-rx.png", "ic7300-meters-lost.png",
                 "ic7300-recovery.png", "ic7300-meters-usb.png", "ic7300-meters-ovf.png", "ic7300-meters-blocked.png",
-                "ic7300-retry.png", "ic7300-meters-recover.png", "ic7300-meters-retry.png",
+                "ic7300-retry.png", "ic7300-meters-recover.png", "ic7300-meters-retry.png", "ic7300-meters-bypass.png",
                 "ic7300-protection.png", "session-trace-demo.png", "pause-qso-demo.png", "listening-demo.png", "propagation-demo.png",
                 "decode-diagnostics-demo.png", "log-recovery-demo.png",
                 "hamlog-account-demo.png", "hamlog-plan-demo.png", "award-catalog.md", "pdfpig-license.md", "dotnet-license.md" })

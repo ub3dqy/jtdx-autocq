@@ -8,6 +8,7 @@ namespace JtdxAutoCq
     {
         internal bool Tx;
         internal int Hertz, Setting=-1;
+        internal TunerState Tuner;
         internal string Mode, Filter;
         internal int Signal=-1, Ovf=-1, Po=-1, Swr=-1, Alc=-1, Comp=-1, Vd=-1, Id=-1;
     }
@@ -20,7 +21,7 @@ namespace JtdxAutoCq
             {
                 case "03": return size==6;
                 case "2600": return size==5;
-                case "1C00": case "1507": return size==3;
+                case "1C00": case "1C01": case "1507": return size==3;
                 case "140A": case "1502": case "1511": case "1512": case "1513":
                 case "1514": case "1515": case "1516": return size==4;
                 default: return false;

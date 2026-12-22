@@ -60,6 +60,7 @@ static class MeterTests
     internal static void RunAll(Action<string,Action> run)
     {
         ProtectionTests.RunAll(run);
+        TunerTests.RunAll(run);
         var utc=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
         run("Meter read path rejects writes, arbitrary subcommands and wrong reply sizes",delegate {
             foreach (var cmd in new[] {"1801","1800","05","050030570300","1C0000","1C0001","140A0051",

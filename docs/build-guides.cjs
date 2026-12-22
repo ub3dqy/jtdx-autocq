@@ -42,6 +42,8 @@ function render(source) {
         'IC-7300 power': 'ic7300-power',
         'Приборы IC-7300': 'ic7300-meters',
         'IC-7300 meters': 'ic7300-meters',
+        'BYPASS и TUNER': 'ic7300-tuner',
+        'BYPASS and TUNER': 'ic7300-tuner',
         'Защита передачи IC-7300': 'ic7300-protection',
         'IC-7300 transmit protection': 'ic7300-protection',
         'Поиск для дипломов HAMLOG': 'hamlog-awards',
