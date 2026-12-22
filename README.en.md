@@ -103,7 +103,7 @@ When finished, stop automation, check that transmission has ended and turn the r
 
 Open **«Приборы IC-7300»** (IC-7300 meters) and select **«Поверх окон»** (Always on top). The panel shows frequency, mode, RX/TX, output (Po) and SWR. Peak readings stay visible on receive.
 
-Two buttons below the meters control the tuner. **BYPASS** toggles bypass and lights up in turquoise when the IC-7300 reports bypass. One click on **TUNER** starts a matching cycle with a brief transmission. [Reading the tuner status](USER-GUIDE.en.md#bypass-and-tuner)
+**BYPASS** below the meters requests tuner OFF. A turquoise button indicates an ON to OFF change reported by the IC-7300 after the request. Check the bypass light on the external tuner. One click on **TUNER** starts a matching cycle with a brief transmission. [Reading the tuner status](USER-GUIDE.en.md#bypass-and-tuner)
 
 **Transmit protection** stays active with the panel closed while AutoCQ is connected to JTDX through OmniRig Rig 1. By default, AutoCQ stops automation and sends a stop request at SWR 2.0 or above, or after two seconds of zero output. Adjust the limits in **«Настройки защиты»**. [Set limits and reset protection](USER-GUIDE.en.md#ic-7300-transmit-protection)
 

@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.71 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.72 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -83,14 +83,18 @@ On receive, **OVF** shows whether the IC-7300 detected receiver overload. A red 
 
 On receive, use the two buttons below the meters. Both work through OmniRig Rig 1. A single click is enough.
 
-- **BYPASS** toggles tuner bypass. A turquoise button and **«IC-7300 · BYPASS включён»** mean the radio reports bypass. Click **BYPASS** again to put the tuner back in line.
+- **BYPASS** requests tuner OFF. Clicking again sends the same request. The button turns turquoise if the IC-7300 changes from ON to OFF after the click on the same frequency.
 - **TUNER** starts the radio’s own matching cycle immediately. The radio transmits briefly. Choose a clear frequency and make sure the antenna is connected. You can leave JTDX’s Tune button alone.
 
-![IC-7300 reporting tuner bypass](docs/ic7300-meters-bypass.png)
+If the IC-7300 already reports OFF when you open the meters, the button stays unlit. **«Обход не подтверждён»** means AutoCQ has not seen a change to OFF after a request. The log shows the frequency, command, reply and subsequent readings.
+
+![Initial OFF reading with bypass unconfirmed](docs/ic7300-meters-off.png)
+
+![IC-7300 changed from ON to OFF after a BYPASS request](docs/ic7300-meters-bypass.png)
 
 **TUNER** turns yellow when the radio reports tuning in progress. The next poll picks up changes made on the radio or when switching bands. Both buttons are unavailable during transmission. The highlight clears if readings are lost. AutoCQ never retries a command automatically.
 
-When first using an external LDG AT-200ProII, compare the panel with the **Bypass** LED on the LDG. AutoCQ receives the IC-7300’s tuner status. The external relay positions are not reported separately. Use SWR to check the match.
+Check the **Bypass** LED on the external LDG AT-200ProII. AutoCQ receives the IC-7300’s tuner status. The external relay positions are not reported separately. Relay sounds alone cannot confirm bypass.
 
 ### IC-7300 transmit protection
 

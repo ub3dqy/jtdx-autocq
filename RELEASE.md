@@ -1,19 +1,17 @@
-# AutoCQ 0.9.71
+# AutoCQ 0.9.72
 
 ## Русский
 
-В окне **«Приборы IC-7300»** под шкалами появились две кнопки для работы на приёме.
+Исправлена кнопка **BYPASS** в окне «Приборы IC-7300». В 0.9.71 она подсвечивалась сразу при ответе OFF. В этом состоянии нажатие могло включить тюнер.
 
-- **BYPASS** включает и выключает обход тюнера. Когда IC-7300 подтверждает обход, кнопка подсвечивается бирюзовым.
-- **TUNER** одним нажатием запускает автоматическое согласование. Трансивер кратковременно включает передачу.
-
-Панель показывает состояние тюнера по ответу IC-7300. Если связь пропадает, подсветка гаснет. При первом использовании внешнего тюнера сверьте индикацию с ним. Настройки защиты и RF POWER не менялись.
+- Теперь **BYPASS** всегда запрашивает отключение тюнера. Для автоматического согласования по-прежнему есть отдельная кнопка **TUNER**.
+- Бирюзовый цвет показывает переход IC-7300 из ON в OFF после команды на той же частоте. Если статус остался прежним, панель сообщает «Обход не подтверждён».
+- Журнал показывает частоту, запрошенную команду, ответ и последующие показания. Для проверки внешнего тюнера сверьтесь с его индикатором Bypass. IC-7300 не сообщает положение реле LDG.
 
 ## English
 
-The **IC-7300 meters** window has two new buttons below the scales. Use them on receive.
+Fixed **BYPASS** in the IC-7300 meter window. In 0.9.71 an initial OFF reading lit the button, and clicking it could switch the tuner on.
 
-- **BYPASS** toggles tuner bypass. The button turns turquoise when the IC-7300 reports bypass.
-- **TUNER** starts a matching cycle with one click. The radio transmits briefly.
-
-The panel displays the tuner state reported by the IC-7300. The highlight clears if the connection drops. When first using an external tuner, compare the indication with its own bypass light. Protection settings and RF POWER are unchanged.
+- **BYPASS** now requests tuner OFF every time. **TUNER** still starts a matching cycle.
+- A turquoise button shows that the IC-7300 changed from ON to OFF after the request on the same frequency. An unchanged reading leaves bypass unconfirmed.
+- The log records the frequency, request, reply and subsequent readings. Check the Bypass LED on the external tuner. The IC-7300 does not report the LDG relay positions.

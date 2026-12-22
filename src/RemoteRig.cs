@@ -332,9 +332,9 @@ namespace JtdxAutoCq
 
         // Only the two local meter buttons call this. Web commands and the
         // read-only meter transport have no tuner write operation.
-        internal bool SetTuner(bool tune,TunerState shown,int hz,Func<bool> permitted)
+        internal bool SetTuner(bool tune,TunerState shown,int hz,Func<bool> permitted,Action<string> trace)
         {
-            return WithRig(permitted,false,()=>IcomTuner.Send(tune,shown,hz,Query,permitted));
+            return WithRig(permitted,false,()=>IcomTuner.Send(tune,shown,hz,Query,permitted,trace));
         }
 
         internal MeterFrame ReadMeters(Func<bool> permitted,bool details,int emergencyHz,

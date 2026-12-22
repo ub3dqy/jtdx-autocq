@@ -20,7 +20,7 @@ static class TunerTests
             if (cmd=="1C01" && n==3) return State;
             if (cmd=="03" && n==6) return "030030570300";
             if (cmd=="1C00" && n==3) return Ptt;
-            if (n!=1 || cmd!="1C0100" && cmd!="1C0101" && cmd!="1C0102") throw new Exception(cmd);
+            if (n!=1 || cmd!="1C0100" && cmd!="1C0102") throw new Exception(cmd);
             if (Reply==null) throw new TimeoutException();
             return Reply;
         }
@@ -28,24 +28,26 @@ static class TunerTests
 
     internal static void RunAll(Action<string,Action> run)
     {
-        run("Tuner feedback identifies bypass, active, tuning and missing CI-V data",delegate {
+        run("Tuner feedback distinguishes radio OFF, ON, tuning and missing CI-V data",delegate {
             var r=new Radio();
             Check(IcomMeters.Allowed("1C01",3) && !IcomMeters.Allowed("1C01",1));
             foreach (var write in new[] {"1C0100","1C0101","1C0102"})
                 for (int n=0;n<10;++n) Check(!IcomMeters.Allowed(write,n));
             Check(IcomTuner.Read(r.Ask)==TunerState.On);
-            r.State="1C0100"; Check(IcomTuner.Read(r.Ask)==TunerState.Bypass);
+            r.State="1C0100"; Check(IcomTuner.Read(r.Ask)==TunerState.Off);
             r.State="1C0102"; Check(IcomTuner.Read(r.Ask)==TunerState.Tuning);
             foreach (string invalid in new[] {null,"","FB","FA","1C0000","1C0103","1C010000"})
             { r.State=invalid; Check(IcomTuner.Read(r.Ask)==TunerState.Unknown); }
         });
-        run("BYPASS switches both ways and TUNER makes one native request from either state",delegate {
-            foreach (bool bypass in new[] {true,false})
+        run("BYPASS always requests OFF, even at initial OFF, and never enables a tuner or keys TX",delegate {
+            foreach (bool off in new[] {true,false})
             foreach (bool tune in new[] {true,false})
             {
-                var r=new Radio { State=bypass ? "1C0100" : "1C0101" };
-                Check(IcomTuner.Send(tune,bypass ? TunerState.Bypass : TunerState.On,3573000,r.Ask,()=>true));
-                Check(String.Join(",",r.Calls)=="1C01,03,1C00,"+(tune ? "1C0102" : bypass ? "1C0101" : "1C0100"));
+                var r=new Radio { State=off ? "1C0100" : "1C0101" };
+                string reply="";
+                Check(IcomTuner.Send(tune,off ? TunerState.Off : TunerState.On,3573000,r.Ask,()=>true,s=>reply=s));
+                Check(String.Join(",",r.Calls)=="1C01,03,1C00,"+(tune ? "1C0102" : "1C0100"));
+                Check(reply=="FB");
             }
             Check(Icom7300.Frame("1C0102")=="FEFE94E01C0102FD");
             Check(Icom7300.Decode("FEFE94E01C01FD","FEFE94E01C01FDFEFEE0941C0100FD")=="1C0100");
@@ -54,7 +56,7 @@ static class TunerTests
             foreach (bool tune in new[] {true,false})
             {
                 var r=new Radio();
-                foreach (var state in new[] {TunerState.Unknown,TunerState.Tuning,TunerState.Bypass})
+                foreach (var state in new[] {TunerState.Unknown,TunerState.Tuning,TunerState.Off})
                     Check(!IcomTuner.Send(tune,state,3573000,r.Ask,()=>true));
                 Check(!IcomTuner.Send(tune,TunerState.On,7074000,r.Ask,()=>true));
                 int checks=0;
@@ -94,6 +96,50 @@ static class TunerTests
                 Check(!can(2501));
             }
         });
+        run("An unchanged OFF or ON after an acknowledgement cannot light BYPASS",delegate {
+            foreach (var state in new[] {TunerState.On,TunerState.Off})
+            {
+                var f=new BypassFeedback();
+                f.Observe(state,3573000,100,100);
+                Check(!f.Changed && !f.Unchanged);
+                f.Accepted(state,3573000,200);
+                f.Observe(state,3573000,500,700);
+                Check(f.Checking && !f.Changed);
+                f.Observe(state,3573000,1300,1450);
+                Check(!f.Checking && !f.Changed && f.Unchanged);
+                f.Observe(TunerState.Unknown,3573000,1600,1650);
+                Check(!f.Unchanged);
+            }
+        });
+        run("BYPASS indication needs fresh ON to OFF feedback on the same dial and clears on loss",delegate {
+            var f=new BypassFeedback();
+            f.Accepted(TunerState.On,3573000,500);
+            f.Observe(TunerState.Off,3573000,490,520);
+            Check(!f.Changed);
+            f.Observe(TunerState.On,3573000,700,780);
+            f.Observe(TunerState.Off,3573000,1000,1110);
+            Check(f.Changed && !f.Checking);
+            f.Observe(TunerState.Off,14074000,1200,1250);
+            Check(!f.Changed);
+            f.Accepted(TunerState.On,3573000,1500);
+            f.Observe(TunerState.Off,3573000,5000,5100);
+            Check(!f.Changed);
+            f.Accepted(TunerState.On,3573000,5500);
+            f.Observe(TunerState.Unknown,3573000,5600,5610);
+            f.Observe(TunerState.Off,3573000,5800,5900);
+            Check(!f.Changed);
+        });
+        run("Opening the panel at OFF keeps BYPASS available but unlit",delegate {
+            using (var main=new MainForm(true))
+            using (var form=(Form)typeof(MainForm).GetMethod("MeterDemoForm",Flags).Invoke(main,new object[]{"off"}))
+            {
+                var bypass=(Button)form.Controls.Find("icomBypass",true)[0];
+                var tune=(Button)form.Controls.Find("icomTune",true)[0];
+                var label=form.Controls.Find("icomTunerState",true)[0];
+                Check(bypass.Enabled && tune.Enabled && bypass.BackColor==tune.BackColor);
+                Check(label.Text.Contains("OFF") && label.Text.Contains("не подтверждён"));
+            }
+        });
         run("The two meter buttons follow radio feedback, never a click or an old sample",delegate {
             using (var main=new MainForm(true))
             using (var form=(Form)typeof(MainForm).GetMethod("MeterDemoForm",Flags).Invoke(main,new object[]{"bypass"}))
@@ -105,8 +151,8 @@ static class TunerTests
                 var label=form.Controls.Find("icomTunerState",true)[0];
                 Action refresh=()=>type.GetMethod("RefreshMeters",Flags).Invoke(form,null);
                 var lit=bypass.BackColor;
-                Check(bypass.Enabled && tune.Enabled && label.Text.Contains("BYPASS"));
-                type.GetMethod("FinishTuner",Flags).Invoke(form,new object[]{true,h.Last});
+                Check(bypass.Enabled && tune.Enabled && label.Text.Contains("ON → OFF") && lit!=tune.BackColor);
+                type.GetMethod("FinishTuner",Flags).Invoke(form,new object[]{true,h.Last,"FB"});
                 refresh();
                 Check(!bypass.Enabled && !tune.Enabled && bypass.BackColor!=lit);
                 h.Accept(new MeterFrame { Hertz=7074000,Tuner=TunerState.On },3000,3000,DateTime.UtcNow);
@@ -115,9 +161,9 @@ static class TunerTests
                 h.Live.Tuner=TunerState.Tuning;
                 refresh();
                 Check(!bypass.Enabled && !tune.Enabled && label.Text.Contains("Идёт настройка"));
-                h.Live.Tuner=TunerState.Bypass;
+                h.Live.Tuner=TunerState.Off;
                 refresh();
-                Check(bypass.BackColor==lit);
+                Check(bypass.BackColor!=lit);
                 h.Disconnect();
                 refresh();
                 Check(!bypass.Enabled && !tune.Enabled && bypass.BackColor!=lit && label.Text.Contains("Нет данных"));
