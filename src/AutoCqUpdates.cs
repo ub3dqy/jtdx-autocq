@@ -20,6 +20,8 @@ namespace JtdxAutoCq
         public DateTime LastUpdateCheckUtc;
         public string LogbookPath = "";
         public List<OperatorProfile> Profiles = new List<OperatorProfile>();
+        public List<TargetProfile> PriorityProfiles = new List<TargetProfile>();
+        public List<TargetProfile> MonitorProfiles = new List<TargetProfile>();
         public AwardCatalog Awards = new AwardCatalog();
         public ExpeditionOptions ExpeditionSearch = new ExpeditionOptions();
         public ListeningOptions Listening = new ListeningOptions();

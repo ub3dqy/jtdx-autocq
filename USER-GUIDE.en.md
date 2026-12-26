@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.74 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.75 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -312,6 +312,22 @@ The **sender** is selected. In “AA1AA JA1BBB 73”, JA1BBB sent the sign-off a
 
 **«Исключения DXCC»** selects entities to skip. Exclusions apply to priorities, the manual queue and monitoring. Check this list if an otherwise matching station is not called.
 
+### Priority and monitoring profiles
+
+Stop automatic operation. **«Приоритетные DXCC»** (DXCC priorities) and **«Цели мониторинга»** (Monitoring targets) have separate profiles. You can name both sets “40 m evening” and switch them independently. Select the radio band yourself.
+
+In **«Приоритетные DXCC»**, check the entities, type a name in the top field and click **«Сохранить профиль»** (Save profile). This saves all checked entities, including those hidden by the search filter. To create another set, change the selection and enter a different name.
+
+![A South America priority profile with Brazil and Chile selected](docs/priority-profiles.png)
+
+In **«Цели мониторинга»**, a profile includes DXCC entities, exact callsigns, patterns and **«Одна связь на цель на диапазоне»** (one contact per target per band). Click **«Добавить приоритетные DXCC»** to add missing entities from the current priority list. The line under the list shows how many are new and how many exclusions were skipped. All existing targets and priorities stay in place. If you change priorities later, click again to add any new entities.
+
+![A 40 m evening target profile and the button for adding priority entities](docs/monitor-priorities.png)
+
+To switch sets, choose a name, click **«Загрузить»** (Load), review the selection and click **«Применить»** (Apply). The timer, operating mode and DXCC exclusions stay the same. **«Отмена»** (Cancel) keeps the current settings.
+
+AutoCQ saves profiles immediately on this computer and keeps them after a restart. It asks for confirmation before replacing or deleting a profile. **«Удалить»** (Delete) removes only the saved profile. Cancel leaves saved changes and deletions in effect.
+
 ## 7. Monitoring wanted stations
 
 Open **«Цели мониторинга»** (Monitoring targets). Select DXCC entities, exact callsigns or patterns. Matching any one selected target is enough.
@@ -320,7 +336,7 @@ Open **«Цели мониторинга»** (Monitoring targets). Select DXCC e
 
 Separate callsigns with spaces, commas or new lines. In patterns, ***** matches any number of characters and **?** matches one: `9J*` matches calls beginning with 9J; `K?ABC` matches K1ABC or K2ABC.
 
-Save the targets, enable **«Режим мониторинга»**, then click **«2. Включить мониторинг»**. AutoCQ listens for recent CQ, 73, RRR and RR73 from matching stations. A sign-off selects its sender. After the QSO or attempt limit, the program returns to receive. It does not call CQ in this mode.
+Click «Применить» (Apply), enable **«Режим мониторинга»**, then click **«2. Включить мониторинг»**. AutoCQ listens for recent CQ, 73, RRR and RR73 from matching stations. A sign-off selects its sender. After the QSO or attempt limit, the program returns to receive. It does not call CQ in this mode.
 
 If the other station sends 73, RRR or RR73 before reports are exchanged, the call limit still applies. AutoCQ resumes monitoring once the attempts are used up.
 

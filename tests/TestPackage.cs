@@ -23,7 +23,7 @@ static class TestPackage
                 "ic7300-retry.png", "ic7300-meters-recover.png", "ic7300-meters-retry.png", "ic7300-meters-bypass.png", "ic7300-meters-off.png",
                 "ic7300-meters-tuner.png", "ic7300-meters-retuned.png",
                 "ic7300-protection.png", "session-trace-demo.png", "pause-qso-demo.png", "listening-demo.png", "propagation-demo.png",
-                "decode-diagnostics-demo.png", "log-recovery-demo.png",
+                "decode-diagnostics-demo.png", "log-recovery-demo.png", "priority-profiles.png", "monitor-priorities.png",
                 "hamlog-account-demo.png", "hamlog-plan-demo.png", "award-catalog.md", "pdfpig-license.md", "dotnet-license.md" })
                 if (!File.Exists(Path.Combine(directory, "docs", file))) throw new Exception("Missing " + file);
             if (JtdxPatcher.Resource("LogHxReader.exe").Length == 0) throw new Exception("Missing embedded LogHX reader.");

@@ -38,6 +38,21 @@ namespace JtdxAutoCq
         public static string[] NormalizeCalls(IEnumerable<string> values)
         { return (values ?? new string[0]).Select(Callsign.Require).Distinct().ToArray(); }
 
+        internal static string[] NormalizeDxcc(IEnumerable<string> values)
+        {
+            return (values ?? new string[0]).Where(value => !String.IsNullOrWhiteSpace(value))
+                .Select(value => value.Trim().ToUpperInvariant()).Distinct().ToArray();
+        }
+
+        internal static string[] PriorityAdditions(AutoCqOptions options, IEnumerable<string> selected, out int excluded)
+        {
+            var existing = new HashSet<string>(selected, StringComparer.OrdinalIgnoreCase);
+            var blocked = new HashSet<string>(options.ExcludedDxcc, StringComparer.OrdinalIgnoreCase);
+            var missing = NormalizeDxcc(options.PriorityDxcc).Where(prefix => !existing.Contains(prefix)).ToArray();
+            excluded = missing.Count(blocked.Contains);
+            return missing.Where(prefix => !blocked.Contains(prefix)).ToArray();
+        }
+
         public static string[] NormalizeMasks(IEnumerable<string> values)
         {
             return (values ?? new string[0]).Select(value =>

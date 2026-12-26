@@ -92,6 +92,18 @@ static class RenderScreenshots
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        if (args.Length == 1 || args[1] == "target-profiles")
+        {
+            using (var main = new MainForm(true))
+            {
+                ((Timer)Field(main, "timer")).Stop();
+                using (var form = (Form)Invoke(main, "TargetDemoForm", false))
+                    Save(form, Path.Combine(directory, "priority-profiles.png"));
+                using (var form = (Form)Invoke(main, "TargetDemoForm", true))
+                    Save(form, Path.Combine(directory, "monitor-priorities.png"));
+            }
+            if (args.Length > 1) return;
+        }
         if (args.Length == 1 || args[1] == "busy-caller")
         {
             SaveBusyCaller(directory);

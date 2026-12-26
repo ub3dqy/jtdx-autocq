@@ -168,6 +168,7 @@ class AutoCqTests
                 StationRepairTests.RunAll(Run);
                 CatRecoveryTests.RunAll(Run);
                 OperatorToolsTests.RunAll(Run);
+                TargetProfileTests.RunAll(Run);
                 PauseTests.RunAll(Run);
                 ListeningTests.RunAll(Run);
                 RecoveryTests.RunAll(Run);

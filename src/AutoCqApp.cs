@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.74.0")]
-[assembly: AssemblyFileVersion("0.9.74.0")]
+[assembly: AssemblyVersion("0.9.75.0")]
+[assembly: AssemblyFileVersion("0.9.75.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.74";
+        const string ModuleVersion = "0.9.75";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -647,129 +647,28 @@ namespace JtdxAutoCq
 
         void EditCountries(string title, bool editPriorities)
         {
-            string[] chosen = ChooseCountries(title, editPriorities ? engine.Options.PriorityDxcc : engine.Options.ExcludedDxcc, this);
-            if (chosen == null) return;
+            var profiles = editPriorities ? new TargetProfiles(preferences.PriorityProfiles, () => preferenceStore.Save(preferences)) : null;
+            string[] chosen = ChooseCountries(title, editPriorities ? engine.Options.PriorityDxcc : engine.Options.ExcludedDxcc, this, profiles);
+            if (chosen == null || engine.Armed) return;
             if (editPriorities) engine.Options.PriorityDxcc = chosen;
             else engine.Options.ExcludedDxcc = chosen;
             queueDirty = queueUiDirty = cqUiDirty = true;
             SaveOperatorState(); UpdateUi();
         }
 
-        string[] ChooseCountries(string title, string[] prefixes, IWin32Window owner)
+        string[] ChooseCountries(string title, string[] prefixes, IWin32Window owner, TargetProfiles profiles = null)
         {
-            DxccCountry[] countries = CountryTable().Countries.OrderBy(country => country.Name).ToArray();
-            var checkedPrefixes = new HashSet<string>(prefixes);
-            using (var dialog = new Form())
-            using (var search = new TextBox())
-            using (var matches = new CheckedListBox())
-            {
-                dialog.Text = title; dialog.Icon = Icon;
-                dialog.Font = Font; dialog.ClientSize = new Size(480, 490);
-                dialog.StartPosition = FormStartPosition.CenterParent;
-                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dialog.MaximizeBox = dialog.MinimizeBox = false;
-                var label = new Label { Text = "Поиск по названию DXCC или основному префиксу", AutoSize = true };
-                label.Location = new Point(14, 14);
-                search.SetBounds(14, 39, 452, 27); search.AccessibleName = label.Text;
-                matches.SetBounds(14, 77, 452, 340); matches.CheckOnClick = true;
-                matches.IntegralHeight = false;
-                DxccCountry[] visible = new DxccCountry[0];
-                bool loading = false;
-                Action filter = delegate
-                {
-                    string query = search.Text.Trim();
-                    visible = countries.Where(country => country.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
-                        || country.Prefix.StartsWith(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-                    loading = true;
-                    matches.BeginUpdate();
-                    matches.Items.Clear();
-                    foreach (DxccCountry country in visible)
-                        matches.Items.Add(country.Name + "  ·  " + country.Prefix, checkedPrefixes.Contains(country.Prefix));
-                    matches.EndUpdate();
-                    loading = false;
-                };
-                matches.ItemCheck += delegate(object sender, ItemCheckEventArgs args)
-                {
-                    if (loading) return;
-                    if (args.NewValue == CheckState.Checked) checkedPrefixes.Add(visible[args.Index].Prefix);
-                    else checkedPrefixes.Remove(visible[args.Index].Prefix);
-                };
-                search.TextChanged += delegate { filter(); };
-                var apply = new Button { Text = "Сохранить", DialogResult = DialogResult.OK };
-                var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel };
-                var reset = new Button { Text = "Снять все" };
-                apply.SetBounds(248, 439, 105, 33); cancel.SetBounds(361, 439, 105, 33); reset.SetBounds(14, 439, 120, 33);
-                reset.Click += delegate { checkedPrefixes.Clear(); filter(); };
-                StyleButton(apply, Teal, Color.White, Teal);
-                dialog.Controls.AddRange(new Control[] { label, search, matches, apply, cancel, reset });
-                dialog.AcceptButton = apply; dialog.CancelButton = cancel;
-                filter();
-                if (dialog.ShowDialog(owner) != DialogResult.OK) return null;
-            }
-            return checkedPrefixes.OrderBy(prefix => prefix).ToArray();
+            using (var dialog = new CountrySelectionDialog(title, CountryTable(), prefixes, profiles))
+                return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.SelectedPrefixes : null;
         }
 
         void EditMonitorTargets()
         {
-            AutoCqOptions options = engine.Options;
-            string[] countries = options.MonitorDxcc;
-            using (var dialog = new Form
+            var profiles = new TargetProfiles(preferences.MonitorProfiles, () => preferenceStore.Save(preferences));
+            using (var dialog = new MonitorTargetsDialog(engine.Options, profiles, CountryTable))
             {
-                Text = "Цели мониторинга", Icon = Icon, Font = Font, ClientSize = new Size(574, 385), AutoScaleMode = AutoScaleMode.Dpi,
-                StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false, MinimizeBox = false
-            })
-            {
-                var description = new Label { Text = "AutoCQ вызывает цели по CQ, 73, RRR или RR73 из левого окна JTDX." };
-                description.SetBounds(16, 15, 542, 24);
-                var pick = new Button { Text = "Выбрать DXCC" };
-                pick.SetBounds(16, 48, 155, 31);
-                var selected = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-                selected.SetBounds(183, 48, 375, 31);
-                Action showCountries = () => selected.Text = countries.Length == 0 ? "Страны не выбраны" : String.Join(", ", countries);
-                pick.Click += delegate
-                {
-                    try
-                    {
-                        string[] chosen = ChooseCountries("Страны DXCC для мониторинга", countries, dialog);
-                        if (chosen != null) { countries = chosen; showCountries(); }
-                    }
-                    catch (IOException e) { MessageBox.Show(dialog, e.Message, dialog.Text); }
-                    catch (UnauthorizedAccessException e) { MessageBox.Show(dialog, e.Message, dialog.Text); }
-                };
-                showCountries();
-                var callsLabel = new Label { Text = "Точные позывные через пробел, запятую или с новой строки" };
-                callsLabel.SetBounds(16, 88, 542, 23);
-                var calls = new TextBox { AccessibleName = "Точные позывные", Multiline = true, ScrollBars = ScrollBars.Vertical,
-                    CharacterCasing = CharacterCasing.Upper, Text = String.Join(Environment.NewLine, options.MonitorCalls) };
-                calls.SetBounds(16, 115, 542, 66);
-                var masksLabel = new Label { Text = "Маски  ·  * — любое число знаков, ? — один знак" };
-                masksLabel.SetBounds(16, 194, 542, 23);
-                var masks = new TextBox { AccessibleName = "Маски позывных", Multiline = true, ScrollBars = ScrollBars.Vertical,
-                    CharacterCasing = CharacterCasing.Upper, Text = String.Join(Environment.NewLine, options.MonitorMasks) };
-                masks.SetBounds(16, 221, 542, 66);
-                var once = new CheckBox { Text = "Одна связь на цель на диапазоне", Checked = options.MonitorOnePerBand };
-                once.SetBounds(16, 301, 542, 24);
-                var save = new Button { Text = "Сохранить" };
-                var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel };
-                save.SetBounds(332, 340, 110, 32); cancel.SetBounds(448, 340, 110, 32);
-                StyleButton(save, Teal, Color.White, Teal);
-                save.Click += delegate
-                {
-                    char[] separators = { ' ', '\r', '\n', '\t', ',', ';' };
-                    try
-                    {
-                        string[] exact = MonitorTargets.NormalizeCalls(calls.Text.Split(separators, StringSplitOptions.RemoveEmptyEntries));
-                        string[] patterns = MonitorTargets.NormalizeMasks(masks.Text.Split(separators, StringSplitOptions.RemoveEmptyEntries));
-                        options.MonitorDxcc = countries; options.MonitorCalls = exact; options.MonitorMasks = patterns;
-                        options.MonitorOnePerBand = once.Checked;
-                        dialog.DialogResult = DialogResult.OK;
-                    }
-                    catch (InvalidOperationException e) { MessageBox.Show(dialog, e.Message, dialog.Text); }
-                };
-                dialog.Controls.AddRange(new Control[] { description, pick, selected, callsLabel, calls, masksLabel, masks, once, save, cancel });
-                dialog.AcceptButton = save; dialog.CancelButton = cancel;
-                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (dialog.ShowDialog(this) != DialogResult.OK || engine.Armed) return;
+                dialog.Selection.ApplyMonitoring(engine.Options);
             }
             queueDirty = true;
             SaveOperatorState(); UpdateUi();

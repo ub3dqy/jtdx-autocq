@@ -314,6 +314,26 @@ namespace JtdxAutoCq
             }
         }
 
+        Form TargetDemoForm(bool monitoring)
+        {
+            var table = DemoCountryTable();
+            var priorities = new List<TargetProfile> {
+                new TargetProfile { Name = "Южная Америка", Dxcc = new[] { "CE", "PY" } },
+                new TargetProfile { Name = "Тихий океан", Dxcc = new[] { "JA", "ZL" } }
+            };
+            if (!monitoring)
+                return new CountrySelectionDialog("Приоритетные DXCC", table, priorities[0].Dxcc,
+                    new TargetProfiles(priorities, delegate { }));
+            var targets = new List<TargetProfile> {
+                new TargetProfile { Name = "Вечер на 40 м", Dxcc = new[] { "DL", "JA" },
+                    Calls = new[] { "W1ABC", "ZL1ABC" }, Masks = new[] { "9J*", "VK?ABC" } },
+                new TargetProfile { Name = "Утро на 20 м", Dxcc = new[] { "JA", "K", "ZL" } }
+            };
+            var options = new AutoCqOptions { PriorityDxcc = priorities[0].Dxcc };
+            targets[0].ApplyMonitoring(options);
+            return new MonitorTargetsDialog(options, new TargetProfiles(targets, delegate { }), () => table);
+        }
+
         static DxccCountries DemoCountryTable()
         {
             return DxccCountries.Parse(new[] {

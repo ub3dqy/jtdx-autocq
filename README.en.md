@@ -50,6 +50,10 @@ To preview without a radio, run `JTDX-AutoCQ.exe --demo`. Demo mode uses sample 
 
 ## Monitoring wanted stations
 
+**«Приоритетные DXCC»** (DXCC priorities) and **«Цели мониторинга»** (Monitoring targets) each have their own named profiles. Enter a name and click **«Сохранить профиль»** (Save profile). To switch, select a name, click **«Загрузить»** (Load), then **«Применить»** (Apply).
+
+To add current priorities to your targets, click **«Цели мониторинга» → «Добавить приоритетные DXCC» → «Применить»**. AutoCQ skips duplicates and excluded entities. [How profiles work](USER-GUIDE.en.md#priority-and-monitoring-profiles)
+
 Open **«Цели мониторинга»** (Monitoring targets), select DXCC entities and add callsigns or patterns such as `9J*`. Enable **«Режим мониторинга»**, then **«2. Включить мониторинг»**. AutoCQ waits for fresh CQ, 73, RRR or RR73 from matching stations in the left pane. For a sign-off, the sender is selected.
 
 **«Одна связь на цель на диапазоне»** means one contact per selected target per band. If Japan is a DXCC target and your log already contains a Japanese contact on 20 m, that country target is complete on 20 m. Clear the checkbox to call more Japanese stations on that band. Exact callsign and pattern targets are checked against their own matches. DXCC exclusions also apply.

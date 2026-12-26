@@ -1,21 +1,17 @@
-# AutoCQ 0.9.74
+# AutoCQ 0.9.75
 
 ## Русский
 
-Исправлены ложные остановки при длительной работе IC-7300 через OmniRig.
+Добавлены отдельные профили для приоритетных DXCC и целей мониторинга.
 
-- После каждого опроса AutoCQ освобождает ресурсы Windows. В предыдущей версии они накапливались, и через несколько дней опрос мог заметно замедлиться.
-- Если IC-7300 ответил вовремя, задержка обновления окна больше не отменяет измерение. Возраст данных по-прежнему считается с начала запроса.
-- При включённом восстановлении USB повторный опрос теперь работает и в режиме предупреждений по КСВ и мощности. Для повтора нужен свежий ответ IC-7300 с той же частотой и состоянием RX/TX, что в JTDX.
-
-Сроки защиты не увеличены. При передаче без свежего ответа предел составляет три секунды. Даже с подтверждённой связью ожидание показаний ограничено четырьмя секундами с последнего измерения. Настройки защиты сохраняются.
+- Выберите страны в окне «Приоритетные DXCC», введите название и нажмите «Сохранить профиль». В «Целях мониторинга» можно так же сохранить страны, позывные, маски и галочку «Одна связь на цель на диапазоне».
+- Чтобы сменить набор, выберите его в списке, нажмите «Загрузить», затем «Применить». Таймер, режим работы и исключения останутся прежними.
+- В «Целях мониторинга» нажмите «Добавить приоритетные DXCC» → «Применить». AutoCQ добавит недостающие страны из текущих приоритетов и пропустит исключения. Приоритеты и ранее выбранные цели сохранятся.
 
 ## English
 
-Fixed false stops during extended IC-7300 operation through OmniRig.
+DXCC priorities and monitoring targets now have separate named profiles.
 
-- AutoCQ releases Windows resources after each poll. In the previous version they accumulated and could slow polling after several days.
-- A UI delay no longer discards a timely IC-7300 measurement. Its age still counts from the beginning of the request.
-- With USB recovery enabled, the short retry now also works when SWR and power protection is set to warnings only. A recent IC-7300 reply must match the frequency and RX/TX state in JTDX.
-
-The safety deadlines are unchanged. During TX, three seconds without a fresh reply triggers a stop. Even with confirmed contact, the limit is four seconds from the last measurement. Protection settings are preserved.
+- Select entities in «Приоритетные DXCC», enter a name and click «Сохранить профиль» (Save profile). In «Цели мониторинга» you can also save exact callsigns, patterns and the one-contact-per-target-per-band setting.
+- To switch sets, select a profile, click «Загрузить» (Load) and then «Применить» (Apply). The timer, operating mode and exclusions stay as they were.
+- In «Цели мониторинга», click «Добавить приоритетные DXCC» and then «Применить». AutoCQ adds missing priority entities, skips exclusions and keeps all existing targets and priorities.
