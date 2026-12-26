@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.73 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.74 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -68,7 +68,7 @@
 <li>Set <strong>output Po</strong> from 0 to 99% of the output meter scale. Zero detects a complete loss of output. A setting of 5% detects output of 5% or less. Choose a value below your normal Po reading on that band.</li>
 <li>The <strong>delay</strong> of 1 to 4 seconds applies only to low Po in USB-D or LSB-D. The default is 2 seconds. The timer resets when output recovers, the radio returns to receive or measurements are interrupted.</li>
 </ul>
-<p>Clear <strong>«Останавливать передачу JTDX и выключать автомат»</strong> for warnings only while the meter window is open.</p>
+<p>Clear <strong>«Останавливать передачу JTDX и выключать автомат»</strong> for SWR and power warnings only. USB recovery has its own link check. It can stop automation if the radio stops responding, even with the meter window closed.</p>
 <p>When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs the reason. If the IC-7300 is still transmitting on the same frequency, AutoCQ retries the stop and attempts to return the radio to receive over CI-V. Check that the radio has actually stopped transmitting.</p>
 <p><img loading="lazy" src="ic7300-meters-rx.png" alt="Start locked after an SWR trip"></p>
 <p>After fixing the problem, open the meters and click <strong>«Сбросить защиту»</strong> (Reset protection). The radio must confirm receive with fresh readings and JTDX must have stopped TX. Wait for setup and recovery to finish. The lock survives a restart. Start automation again manually.</p>
@@ -78,7 +78,7 @@
 <p><strong>If the link fails during TX</strong>, AutoCQ requests a stop and locks out new sessions when protection is enabled. Check the TX/RX light on the IC‑7300 immediately. If it is red, stop transmission manually. With USB disconnected the computer may no longer be able to stop TX. Arrange an independent way to stop transmission before operating remotely.</p>
 <p><img loading="lazy" src="ic7300-meters-usb.png" alt="Reset remains unavailable until the IC-7300 confirms receive"></p>
 <p><strong>When readings are late</strong>, AutoCQ checks RX/TX state, frequency and mode first. During TX it also reads Po and, when there is output, SWR. Voltage, current and other details may arrive later. A dash means the reading is unavailable.</p>
-<p>The meters go blank after three seconds without a fresh measurement. If the IC‑7300 itself replied over CI‑V within the last second and its frequency and RX/TX state match JTDX, the panel shows <strong>«Повтор опроса» (Retrying)</strong>. Allow up to one more second for readings to arrive. When they return, operation continues without a reset.</p>
+<p>The meters go blank after three seconds without a fresh measurement. If the IC‑7300 itself replied over CI‑V within the last second and its frequency and RX/TX state match JTDX, the panel shows <strong>«Повтор опроса» (Retrying)</strong>. Allow up to one more second for readings to arrive. When they return, operation continues without a reset. USB recovery uses the same retry even with SWR and power protection set to warnings only.</p>
 <p><img loading="lazy" src="ic7300-meters-retry.png" alt="Brief check while waiting for readings"></p>
 <p>Without a fresh radio reply during TX, protection trips after three seconds without measurements. Even repeated replies cannot extend the check beyond four seconds from the last measurement. An explicit CAT fault or detected USB disconnect triggers a stop request immediately. Check the reason in the meters or log and verify TX on the radio itself.</p>
 <p><img loading="lazy" src="ic7300-meters-lost.png" alt="No fresh IC-7300 readings"></p>

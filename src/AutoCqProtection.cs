@@ -216,7 +216,10 @@ namespace JtdxAutoCq
                 return;
             }
             if (age<MeterHistory.StaleMs) return;
-            if (h.Guarding && s!=null && CatNative && h.MayRetry(now,s.Transmitting,(long)s.Frequency))
+            // USB recovery also stops an armed session on loss of contact,
+            // even in warning-only mode. Apply the same bounded CI-V check.
+            bool watchLink=h.Guarding || usb!=null && !usb.Fault;
+            if (watchLink && s!=null && CatNative && h.MayRetry(now,s.Transmitting,(long)s.Frequency))
             {
                 if (!h.Checking)
                 {
@@ -231,7 +234,7 @@ namespace JtdxAutoCq
                 "Нет свежего ответа IC-7300 по CI-V";
             bool tripped=LatchLinkLoss(now,false,reason);
             h.Expire(now);
-            if (!tripped && (h.Guarding || usb!=null && !usb.Fault) && (engine.Armed || PossibleTx) && h.Last>=0)
+            if (!tripped && watchLink && (engine.Armed || PossibleTx) && h.Last>=0)
                 StopForRadioFault(reason+". Автомат остановлен. Проверьте TX на трансивере.");
             if (tripped || h.Last>=0 || h.Guarding)
                 Log("IC-7300 · "+reason+". С момента последнего измерения или начала опроса "+age+
@@ -239,6 +242,21 @@ namespace JtdxAutoCq
             meterLost=true;
             meterReason=reason+". Проверьте OmniRig";
             RefreshMeters();
+        }
+
+        // The I/O budget ends when the worker receives the reply. A busy
+        // UI must neither discard a timely reply nor date it at repaint time.
+        // Contact/delivery callbacks and poll completion share one UI queue.
+        void PostMeterResult(OmniRigChannel lane,int epoch,long started,Action<long> apply)
+        {
+            long received=icomClock.ElapsedMilliseconds;
+            if (received-started>=MeterBudget) return;
+            IcomReturn(delegate {
+                long at=icomClock.ElapsedMilliseconds;
+                if (pendingMeter!=lane || lane.Retired || meterEpoch!=epoch || MeterSuspended ||
+                    at-started>=MeterHistory.StaleMs) return;
+                apply(at);
+            });
         }
 
         void MeterTick()
@@ -281,7 +299,8 @@ namespace JtdxAutoCq
             pendingMeter=lane;
             int epoch=meterEpoch;
             int emergency=linked ? h.EmergencyFrequency(now) : 0;
-            bool details=emergency==0 && now>=retryMeterDetails && (h.Live==null || now-h.Last<1200);
+            bool details=emergency==0 && !meterLost && !h.Checking && now>=retryMeterDetails &&
+                (h.Live==null || now-h.Last<1200);
             bool pollTuner=meters!=null;
             waitingDetails=details;
             DateTime utc=DateTime.UtcNow;
@@ -293,13 +312,8 @@ namespace JtdxAutoCq
                 {
                     using (lane.Enter(icomClock,0))
                         if (valid()) frame=new RemoteOmniRig().ReadMeters(valid,details,emergency,
-                            (tx,hz)=>IcomReturn(delegate {
-                                if (pendingMeter==lane && valid() && !MeterSuspended) h.Contact(now,tx,hz);
-                            }),
-                            core=>IcomReturn(delegate {
-                                if (pendingMeter==lane && valid() && !MeterSuspended)
-                                    OnMeterFrame(core,now,icomClock.ElapsedMilliseconds,utc);
-                            }),
+                            (tx,hz)=>PostMeterResult(lane,epoch,now,at=>h.Contact(now,tx,hz)),
+                            core=>PostMeterResult(lane,epoch,now,at=>OnMeterFrame(core,now,at,utc)),
                             ()=>pollTuner && valid() && icomClock.ElapsedMilliseconds-now<MeterBudget-350);
                 }
                 catch (Exception) { } // The UI clock expires old data independently of this worker.
@@ -323,7 +337,6 @@ namespace JtdxAutoCq
                         return;
                     }
                     if (details) CompleteMeterDetails(frame,now);
-                    else OnMeterFrame(frame,now,at,utc);
                 });
             });
         }

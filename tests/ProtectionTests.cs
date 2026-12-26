@@ -122,6 +122,74 @@ static class ProtectionTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("A timely CI-V reply queued behind a slow UI keeps the query time and respects cancellation",delegate {
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                Check(form.Handle!=IntPtr.Zero);
+                var clock=(Stopwatch)Get(form,"icomClock");
+                var lane=(OmniRigChannel)Get(form,"channel");
+                Set(form,"pendingMeter",lane);
+                int epoch=(int)Get(form,"meterEpoch");
+                long sample=clock.ElapsedMilliseconds;
+                var h=(MeterHistory)Get(form,"meterHistory");
+                int deliveries=0;
+                Action<long> receive=at=>{ ++deliveries; Call(form,"OnMeterFrame",Rx(),sample,at,Utc); };
+                Call(form,"PostMeterResult",lane,epoch,sample,receive);
+                // Delay only the UI callback beyond the 1100 ms I/O budget.
+                System.Threading.Thread.Sleep(1150);
+                Application.DoEvents();
+                Check(deliveries==1 && h.Last==sample && h.Live!=null);
+                Call(form,"PostMeterResult",lane,epoch,sample,receive); // actual late I/O
+                Application.DoEvents();
+                Check(deliveries==1);
+                Call(form,"PostMeterResult",lane,epoch,clock.ElapsedMilliseconds,receive);
+                Set(form,"meterEpoch",epoch+1);
+                Application.DoEvents();
+                Check(deliveries==1);
+                Call(form,"PostMeterResult",lane,epoch+1,clock.ElapsedMilliseconds,receive);
+                lane.Retired=true;
+                Application.DoEvents();
+                Check(deliveries==1 && !h.FreshRx(sample+3000));
+            }
+        });
+        run("USB link watchdog retries a matching reply in warning-only monitoring without relaxing loss detection",delegate {
+            foreach (string mode in new[]{"FT8","FT4"})
+            foreach (string kind in new[]{"rx","tx","noReply","wrongDial","wrongPtt","timeout"})
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                Set(form,"meterProfile",true);
+                Set(form,"usb",new UsbRecovery());
+                var h=(MeterHistory)Get(form,"meterHistory");
+                h.Guarding=h.Limits.StopTx=false;
+                var engine=(AutoCqEngine)Get(form,"engine");
+                engine.Options.MonitorEnabled=true;
+                engine.Options.MonitorDxcc=new[] {"UA"};
+                engine.Status.Mode=mode;
+                engine.Start(DateTime.UtcNow);
+                int halt=0;
+                engine.RequestHalt=()=>++halt;
+                bool tx=kind=="tx";
+                engine.Status.Transmitting=engine.Status.TxEnabled=tx;
+                Call(form,"OnMeterFrame",tx ? Tx(65,40) : Rx(),0L,0L,Utc);
+                if (kind!="noReply") h.Contact(2900,tx || kind=="wrongPtt",kind=="wrongDial" ? Dial+55 : Dial);
+                Call(form,"CheckMeterDeadline",3219L);
+                if (kind=="rx" || tx || kind=="timeout")
+                {
+                    Check(h.Checking && h.Last==0 && engine.Armed && halt==0 && !h.FreshRx(3219));
+                    if (kind!="timeout")
+                    {
+                        Call(form,"OnMeterFrame",tx ? Tx(65,40) : Rx(),3280L,3461L,Utc);
+                        Check(!h.Checking && !h.Locked && engine.Armed && halt==0);
+                        continue;
+                    }
+                    h.Contact(3850,false,Dial);
+                    Call(form,"CheckMeterDeadline",4000L);
+                }
+                Check(!engine.Armed && halt==1 && !h.Locked && !h.Checking && h.Live==null);
+            }
+        });
         run("A locked meter keeps the last complete RX display while the next protection sample arrives",delegate {
             using (var main=new MainForm(true))
             {

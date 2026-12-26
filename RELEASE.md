@@ -1,19 +1,21 @@
-# AutoCQ 0.9.73
+# AutoCQ 0.9.74
 
 ## Русский
 
-В «Приборах IC-7300» короткое и долгое нажатия TUNER вынесены на две кнопки. Обе работают одним щелчком.
+Исправлены ложные остановки при длительной работе IC-7300 через OmniRig.
 
-- **Включить BYPASS / Выйти из BYPASS** соответствует короткому нажатию. AutoCQ переключает тюнер IC-7300 между ON и OFF. В версии 0.9.72 повторный щелчок снова отправлял OFF.
-- **TUNER · Настроить** соответствует удержанию. Команда запускает согласование с кратковременной передачей.
+- После каждого опроса AutoCQ освобождает ресурсы Windows. В предыдущей версии они накапливались, и через несколько дней опрос мог заметно замедлиться.
+- Если IC-7300 ответил вовремя, задержка обновления окна больше не отменяет измерение. Возраст данных по-прежнему считается с начала запроса.
+- При включённом восстановлении USB повторный опрос теперь работает и в режиме предупреждений по КСВ и мощности. Для повтора нужен свежий ответ IC-7300 с той же частотой и состоянием RX/TX, что в JTDX.
 
-Надпись слева показывает действие следующего щелчка. Рядом виден ответ IC-7300. Если после OFF трансивер сообщил о настройке, на панели останется сообщение. На внешнем LDG проверьте индикатор Bypass. IC-7300 не передаёт положение его реле.
+Сроки защиты не увеличены. При передаче без свежего ответа предел составляет три секунды. Даже с подтверждённой связью ожидание показаний ограничено четырьмя секундами с последнего измерения. Настройки защиты сохраняются.
 
 ## English
 
-The IC-7300 meter window has two separate buttons for the radio’s TUNER key. Both take a single click.
+Fixed false stops during extended IC-7300 operation through OmniRig.
 
-- **Включить BYPASS / Выйти из BYPASS** corresponds to a short press. It toggles the IC-7300 tuner between ON and OFF. In 0.9.72 a second click sent OFF again.
-- **TUNER · Настроить** corresponds to a long press. It starts a matching cycle with a brief transmission.
+- AutoCQ releases Windows resources after each poll. In the previous version they accumulated and could slow polling after several days.
+- A UI delay no longer discards a timely IC-7300 measurement. Its age still counts from the beginning of the request.
+- With USB recovery enabled, the short retry now also works when SWR and power protection is set to warnings only. A recent IC-7300 reply must match the frequency and RX/TX state in JTDX.
 
-The left button shows what the next click will do. The adjacent text shows the IC-7300 reply. If the meters detect tuning after OFF, the panel keeps a notice visible. Check the Bypass LED on the external LDG. The IC-7300 does not report its relay positions.
+The safety deadlines are unchanged. During TX, three seconds without a fresh reply triggers a stop. Even with confirmed contact, the limit is four seconds from the last measurement. Protection settings are preserved.

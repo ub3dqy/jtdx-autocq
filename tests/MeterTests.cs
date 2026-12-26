@@ -61,6 +61,34 @@ static class MeterTests
     {
         ProtectionTests.RunAll(run);
         TunerTests.RunAll(run);
+        run("Completed OmniRig STA polls release WinForms thread handles",delegate {
+            using (var form=new MainForm(true))
+            using (var process=Process.GetCurrentProcess())
+            {
+                var flags=BindingFlags.NonPublic|BindingFlags.Instance;
+                ((System.Windows.Forms.Timer)typeof(MainForm).GetField("timer",flags).GetValue(form)).Stop();
+                Action poll=delegate {
+                    // Same reply pump as RemoteOmniRig.Transfer, with no COM server.
+                    var worker=form.IcomWorker(Application.DoEvents);
+                    Check(worker.Join(5000));
+                };
+                Func<int> retained=delegate {
+                    // The CLR also owns transient handles for each joined
+                    // Thread. Compare only handles retained after finalization.
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    process.Refresh();
+                    return process.HandleCount;
+                };
+                for (int i=0;i<8;i++) poll();
+                int baseline=retained();
+                for (int i=0;i<64;i++) poll();
+                int delta=retained()-baseline;
+                if (delta>=16) throw new Exception("Retained handles after 64 polls: "+delta);
+                Check(!form.IsDisposed);
+            }
+        });
         var utc=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
         run("Meter read path rejects writes, arbitrary subcommands and wrong reply sizes",delegate {
             foreach (var cmd in new[] {"1801","1800","05","050030570300","1C0000","1C0001","140A0051",
@@ -115,10 +143,16 @@ static class MeterTests
         });
         run("Meter slow link keeps Po, SWR and both PTT checks without stale extras",delegate {
             var radio=new Fake();
-            var f=IcomMeters.Read(radio.Ask,false);
+            int calls=0;
+            MeterFrame sample=null;
+            Action<MeterFrame> deliver=frame=>{ sample=frame; ++calls; };
+            var f=IcomMeters.Read(radio.Ask,false,null,deliver);
+            Check(calls==1 && f==sample);
             Check(f.Tx && f.Po==114 && f.Swr==80 && f.Mode=="USB-D" && f.Setting<0);
             Check(f.Alc<0 && f.Comp<0 && f.Id<0 && f.Vd<0 && radio.Reads.Count==6);
-            Check(IcomMeters.Read(new Fake { End="1C0000" }.Ask,false)==null);
+            Check(IcomMeters.Read(new Fake { End="1C0000" }.Ask,false,null,deliver)==null && calls==1);
+            var rx=IcomMeters.Read(new Fake { Ptt="1C0000" }.Ask,false,null,deliver);
+            Check(calls==2 && rx==sample && !rx.Tx);
         });
         run("Slow auxiliary meter cannot hide SWR or delay the protection snapshot",delegate {
             foreach (string blocked in new[] {"140A","1513","1514","1515","1516"})

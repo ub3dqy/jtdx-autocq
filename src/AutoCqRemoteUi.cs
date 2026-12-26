@@ -278,7 +278,7 @@ namespace JtdxAutoCq
             var lane=channel;
             Func<bool> valid = () => !lane.Retired && !link.Closed && link.Clock.ElapsedMilliseconds < deadline &&
                 (cmd == null || !link.Interlocked && link.Controller == controller && remotePending == cmd.id);
-            var worker = new Thread((ThreadStart)delegate {
+            IcomWorker(delegate {
                 RigSnapshot snapshot;
                 try
                 {
@@ -327,9 +327,6 @@ namespace JtdxAutoCq
                     StartAutomation();
                 });
             });
-            worker.IsBackground = true;
-            worker.SetApartmentState(ApartmentState.STA);
-            worker.Start();
         }
 
         bool FinishRemoteStart()

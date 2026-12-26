@@ -46,12 +46,19 @@ namespace JtdxAutoCq
             Log("IC-7300 · "+text);
         }
 
-        void IcomWorker(Action work)
+        internal Thread IcomWorker(Action work)
         {
-            var thread=new Thread((ThreadStart)delegate { work(); });
+            var thread=new Thread((ThreadStart)delegate {
+                // OmniRig replies need a message pump. On .NET Framework,
+                // DoEvents creates a WinForms ThreadContext with a native
+                // thread handle. This STA has no Application.Run to close it.
+                try { work(); }
+                finally { Application.ExitThread(); }
+            });
             thread.IsBackground=true;
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
+            return thread;
         }
         void IcomReturn(Action action)
         {

@@ -72,10 +72,10 @@ namespace JtdxAutoCq
             if (mode[7]=='1') f.Mode+="-D";
             f.Filter="FIL"+mode[9];
             if (ask("1C00",3)!=ptt) return null;
-            if (!details) return f;
-            // Deliver an independent snapshot before any optional request.
-            // A timeout reading e.g. Vd must never discard Po or SWR.
+            // Report the checked sample before optional reads, and also
+            // before a short poll can block in COM unsubscription/release.
             if (protection!=null) protection(f);
+            if (!details) return f;
             var full=new MeterFrame { Tx=f.Tx,Hertz=f.Hertz,Mode=f.Mode,Filter=f.Filter,
                 Po=f.Po,Swr=f.Swr,Setting=Icom7300.ReadPower(ask) };
             if (f.Tx)

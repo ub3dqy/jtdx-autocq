@@ -107,7 +107,7 @@ Below the meters, one click on **BYPASS** switches the IC-7300 tuner on or off. 
 
 **Transmit protection** stays active with the panel closed while AutoCQ is connected to JTDX through OmniRig Rig 1. By default, AutoCQ stops automation and sends a stop request at SWR 2.0 or above, or after two seconds of zero output. Adjust the limits in **«Настройки защиты»**. [Set limits and reset protection](USER-GUIDE.en.md#ic-7300-transmit-protection)
 
-**«Повтор опроса» (Retrying)** means the IC‑7300 replied but some readings are late. When frequency and RX/TX state match JTDX, AutoCQ allows up to one more second to collect the readings. No action is needed. Automation continues if the checks pass.
+**«Повтор опроса» (Retrying)** means the IC‑7300 replied but some readings are late. When frequency and RX/TX state match JTDX, AutoCQ allows up to one more second to collect the readings. No action is needed. Automation continues if the checks pass. With USB recovery enabled, the link check also runs when SWR and power protection is set to warnings only.
 
 ![Retrying the IC‑7300 meter check](docs/ic7300-meters-retry.png)
 

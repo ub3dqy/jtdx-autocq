@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.73 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.74 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -113,7 +113,7 @@ To change the limits, stop automation and wait for receive. Open **«Прибо�
 - Set **output Po** from 0 to 99% of the output meter scale. Zero detects a complete loss of output. A setting of 5% detects output of 5% or less. Choose a value below your normal Po reading on that band.
 - The **delay** of 1 to 4 seconds applies only to low Po in USB-D or LSB-D. The default is 2 seconds. The timer resets when output recovers, the radio returns to receive or measurements are interrupted.
 
-Clear **«Останавливать передачу JTDX и выключать автомат»** for warnings only while the meter window is open.
+Clear **«Останавливать передачу JTDX и выключать автомат»** for SWR and power warnings only. USB recovery has its own link check. It can stop automation if the radio stops responding, even with the meter window closed.
 
 When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs the reason. If the IC-7300 is still transmitting on the same frequency, AutoCQ retries the stop and attempts to return the radio to receive over CI-V. Check that the radio has actually stopped transmitting.
 
@@ -133,7 +133,7 @@ If the check ends with **«Закройте JTDX»** (Close JTDX), confirm recei
 
 **When readings are late**, AutoCQ checks RX/TX state, frequency and mode first. During TX it also reads Po and, when there is output, SWR. Voltage, current and other details may arrive later. A dash means the reading is unavailable.
 
-The meters go blank after three seconds without a fresh measurement. If the IC‑7300 itself replied over CI‑V within the last second and its frequency and RX/TX state match JTDX, the panel shows **«Повтор опроса» (Retrying)**. Allow up to one more second for readings to arrive. When they return, operation continues without a reset.
+The meters go blank after three seconds without a fresh measurement. If the IC‑7300 itself replied over CI‑V within the last second and its frequency and RX/TX state match JTDX, the panel shows **«Повтор опроса» (Retrying)**. Allow up to one more second for readings to arrive. When they return, operation continues without a reset. USB recovery uses the same retry even with SWR and power protection set to warnings only.
 
 ![Brief check while waiting for readings](docs/ic7300-meters-retry.png)
 
