@@ -118,6 +118,35 @@ static class RenderScreenshots
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        if (args.Length==1 || args[1]=="dial")
+        {
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Field(form,"timer")).Stop();
+                var engine=(AutoCqEngine)Field(form,"engine");
+                var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                typeof(MainForm).GetField("meterProfile",flags).SetValue(form,true);
+                var h=Field(form,"meterHistory");
+                ((MeterLimits)h.GetType().GetField("Limits",flags).GetValue(h)).StopTx=false;
+                engine.Status.Frequency=3573000;
+                engine.Start(DateTime.UtcNow);
+                engine.Status.TxEnabled=engine.Status.Transmitting=true;
+                Invoke(form,"OnMeterContact",0L,0L,true,3673000);
+                engine.OnStatus(new RadioStatus { Frequency=3573000,Mode="FT8",DeCall="K1ABC",TxFirst=true },DateTime.UtcNow);
+                if (engine.Armed || !engine.Session.StopReason.Contains("+100000 Гц"))
+                    throw new Exception("Retuning the IC-7300 did not stop the demo session.");
+                var f=Activator.CreateInstance(typeof(MainForm).Assembly.GetType("JtdxAutoCq.MeterFrame"),true);
+                f.GetType().GetField("Hertz",flags|BindingFlags.Public).SetValue(f,3673000);
+                long at=Math.Max(1L,((System.Diagnostics.Stopwatch)Field(form,"icomClock")).ElapsedMilliseconds);
+                Invoke(form,"OnMeterFrame",f,at,at,DateTime.UtcNow);
+                Invoke(form,"UpdateUi");
+                Save(form,Path.Combine(directory,"ic7300-frequency-stop.png"));
+                ((MeterLimits)h.GetType().GetField("Limits",flags).GetValue(h)).StopTx=true;
+                using (var limits=(Form)Invoke(form,"LimitsDemoForm"))
+                    Save(limits,Path.Combine(directory,"ic7300-protection.png"));
+            }
+            if (args.Length>1) return;
+        }
         bool sequencingOnly = args.Length > 1 && args[1] == "sequencing";
         if (args.Length == 1 || sequencingOnly) SaveBusyTarget(directory);
         if (args.Length == 1 || args[1] == "target-profiles")

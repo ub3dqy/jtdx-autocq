@@ -45,6 +45,28 @@ static class RemoteTests
     internal static void RunAll(Action<string,Action> run)
     {
         MeterTests.RunAll(run);
+        run("Dial commands name their source and distinguish a readback from an ACK, rejection or timeout",delegate {
+            var log=new List<string>();
+            var rig=new Fake();
+            Func<string,int,int,RigSnapshot> go=(name,value,hz)=>
+                Icom7300.Run(4,name,value,hz,20,rig.Ask,()=>true,log.Add);
+            Check(go("read",0,3573000).Result=="ok" && log.Count==0);
+            Check(go("band",3673000,3573000).Result=="denied" && log.Count==0 && rig.Writes.Count==0);
+            rig.Frequency=Icom7300.FrequencyBcd(3573055);
+            Check(go("startup",3573000,3573055).Result=="ok" && log.Count==2);
+            Check(log[0].Contains("запуск JTDX") && log[0].Contains("-55 Гц") && log[0].Contains("CI-V 050030570300") &&
+                log[1].Contains("ответ FB") && log[1].Contains("3573000 Гц") && log[1].Contains("подтверждено"));
+            rig.FailReadback=true;
+            Check(go("band",7074000,3573000).Result=="check" && log.Count==4);
+            Check(log[2].Contains("пульт") && log[2].Contains("7,074000") && log[3].Contains("расхождение"));
+            rig.BeforeQuery=body=>{if(body.StartsWith("05")) throw new TimeoutException();};
+            bool failed=false;
+            try { go("band",7074000,3573000); } catch (TimeoutException) { failed=true; }
+            Check(failed && log.Count==6 && log[5].Contains("нет подтверждения"));
+            Icom7300.Run(4,"band",7074000,3573000,20,(body,size)=>body.StartsWith("05") ?
+                "FA" : rig.Ask(body,size),()=>true,log.Add);
+            Check(log.Count==8 && log[7].Contains("отказ FA"));
+        });
         run("Local power dialog: keep USB asleep until fresh RX, never arm automation on wake",delegate {
             const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
             var radio=new Fake();

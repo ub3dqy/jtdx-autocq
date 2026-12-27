@@ -62,7 +62,7 @@ static class ProtectionTests
         }
     }
 
-    static void Mode(string mode,string operation,bool lost=false)
+    static void Mode(string mode,string operation,bool lost=false,bool retune=false)
     {
         using (var form=new MainForm(true))
         {
@@ -70,7 +70,7 @@ static class ProtectionTests
             var engine=(AutoCqEngine)Get(form,"engine");
             var history=(MeterHistory)Get(form,"meterHistory");
             Set(form,"meterProfile",true);
-            history.Guarding=true;
+            history.Guarding=history.Limits.StopTx=!retune;
             engine.Status.Mode=mode;
             engine.Options.MonitorEnabled=operation=="monitor";
             engine.Options.MonitorDxcc=new[] {"UA"};
@@ -99,10 +99,15 @@ static class ProtectionTests
             Check(Get(form,"meters")==null);
             Call(form,"OnMeterFrame",Tx(65,79),0L,0L,Utc);
             Check(engine.Armed && halt==0);
-            if (lost) Call(form,"LostDuringTx",1L);
+            if (retune)
+            {
+                Call(form,"OnMeterContact",1L,1L,true,Dial+100000);
+                Check(history.Trip.Contains("+100000 Гц") && engine.Status.Frequency==Dial);
+            }
+            else if (lost) Call(form,"LostDuringTx",1L);
             else Call(form,"OnMeterFrame",Tx(65,80),1L,1L,Utc);
             Check(!engine.Armed && halt==1 && history.Locked && !engine.Paused);
-            Check(engine.Session.StopReason.Contains(lost ? "Пропала связь" : "КСВ") && !Flag(form,"CanStartRadio"));
+            Check(engine.Session.StopReason.Contains(retune ? "CI-V TX" : lost ? "Пропала связь" : "КСВ") && !Flag(form,"CanStartRadio"));
             Check(((AppPreferences)Get(form,"preferences")).IcomTrip==history.Trip);
             if (link!=null) Check(!link.Owned && link.Interlocked && Get(form,"remotePending")==null &&
                 !(bool)Get(form,"startingWithHistory"));
@@ -122,6 +127,138 @@ static class ProtectionTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        foreach (string mode in new[] {"FT8","FT4"})
+            foreach (string operation in new[] {"cq","monitor","awards","expeditions","remote"})
+                run("Dial "+mode+" "+operation+" stops on the first CI-V contact even with Po/SWR disabled",
+                    ()=>Mode(mode,operation,false,true));
+        run("Dial guard ignores old and mixed data, stops an RX retune, and stays stopped on return",delegate {
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                var e=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                Set(form,"meterProfile",true);
+                h.Limits.StopTx=false;
+                int halts=0;
+                e.RequestHalt=()=>++halts;
+                Call(form,"OnMeterContact",1L,1L,false,Dial+10000);
+                Check(!h.Locked && halts==0);
+                Call(form,"OnMeterFrame",Rx(),2L,2L,Utc);
+                e.Start(Utc);
+                Call(form,"OnMeterContact",2L,3L,false,Dial+10000);
+                Call(form,"OnMeterContact",3L,3003L,false,Dial+10000);
+                Call(form,"OnMeterContact",4L,5L,true,0);
+                Call(form,"OnMeterContact",6L,6L,true,Dial);
+                Check(e.Armed && !h.Locked && halts==0);
+                e.RequestPause(Utc.AddSeconds(1));
+                Call(form,"OnMeterContact",7L,7L,false,Dial-1);
+                Check(!e.Armed && !e.PauseRequested && h.Locked && h.Trip.Contains("-1 Гц") && halts==1);
+                Check(!h.CanReset(8,true));
+                Call(form,"OnMeterFrame",Rx(),9L,9L,Utc);
+                e.Tick(Utc.AddSeconds(45),true);
+                Check(!e.Armed && h.Locked && h.CanReset(10,true) && halts==1);
+            }
+        });
+        run("A changed UDP dial cancels a paused session and Halt TX precedes the stop notice",delegate {
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                Set(form,"meterProfile",true);
+                var e=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                e.Start(Utc);
+                Call(e,"EnterPaused",Utc.AddSeconds(1));
+                Check(e.Armed && e.Paused);
+                string order="";
+                e.RequestHalt=()=>order+="H";
+                e.Notice=msg=>order+="N";
+                var status=new RadioStatus { Frequency=Dial+55,Mode="FT8",DeCall="K1ABC",TxFirst=true };
+                Call(form,"ObserveStatusDial",status);
+                e.OnStatus(status,Utc.AddSeconds(2));
+                Check(!e.Armed && !e.Paused && order=="HN" && h.Locked && h.Trip.Contains("+55 Гц"));
+            }
+        });
+        run("Diagnose JTDX band choices separately from measured dial changes",delegate {
+            int hz;
+            string line="20260101_000000.100(0)  Band changed from bandComboBox, frequency: 7074000";
+            Check(DialFrequency.BandRequest(line,out hz) && hz==7074000);
+            Check(!DialFrequency.BandRequest("text "+line,out hz));
+            Check(!DialFrequency.BandRequest(line+"0Hz",out hz));
+            string source;
+            Check(!DialFrequency.FromLog(line,out hz,out source));
+        });
+        run("Observe only complete CI-V dial writes delivered by OmniRig for the IC-7300",delegate {
+            var log=new List<string>();
+            var rig=new RemoteOmniRig {ObservedDial=log.Add};
+            Action<int,string> receive=(n,hex)=>{
+                var bytes=new byte[hex.Length/2];
+                for(int i=0;i<bytes.Length;++i) bytes[i]=Convert.ToByte(hex.Substring(2*i,2),16);
+                rig.CustomReply(n,bytes,new byte[0]);
+            };
+            string bcd=Icom7300.FrequencyBcd(Dial);
+            receive(2,Icom7300.Frame("05"+bcd));
+            receive(1,"FEFE95E005"+bcd+"FD");
+            receive(1,Icom7300.Frame("03"));
+            receive(1,Icom7300.Frame("2500"));
+            receive(1,Icom7300.Frame("05FF00000000"));
+            receive(1,Icom7300.Frame("050000000000"));
+            receive(1,Icom7300.Frame("2502"+bcd));
+            Check(log.Count==0);
+            foreach (string op in new[]{"05","2500","2501"})
+                receive(1,Icom7300.Frame(op+bcd));
+            Check(log.Count==3 && log.TrueForAll(s=>s.Contains("14074000 Гц") && s.Contains("источник неизвестен")));
+            Check(Get(rig,"received")==null);
+        });
+        run("Dial guard protects a manual JTDX transmission and cancels a pending session start",delegate {
+            foreach (bool manual in new[] {false,true})
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                Set(form,"meterProfile",true);
+                var e=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                h.Limits.StopTx=false;
+                Set(form,"startingWithHistory",!manual);
+                Set(form,"pendingDialHz",(ulong)Dial);
+                e.Status.TxEnabled=e.Status.Transmitting=manual;
+                int halt=0;
+                e.RequestHalt=()=>++halt;
+                var changed=manual ? Tx(50,12) : Rx();
+                changed.Hertz-=10000;
+                Call(form,"OnMeterFrame",changed,1L,1L,Utc);
+                Check(h.Locked && halt==1 && !(bool)Get(form,"startingWithHistory") && !e.Armed);
+            }
+        });
+        run("RC10 stale UDP dial is overridden by PTT Off and the FT8 or FT4 TX header",delegate {
+            foreach(string header in new[] {
+                "handle_transceiver_update PTT Off Split Off s.frequency:3673000 s.tx_frequency:0",
+                "JTDX v2.2.160-32A-rc10 Transmitting 3.583 MHz + 2157Hz  FT8:  CQ K1ABC FN20",
+                "Retransmitting 3,583001 MHz + 2850Hz FT4:  DL1AAA K1ABC -09"})
+            using(var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                var e=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                Set(form,"meterProfile",true);
+                h.Limits.StopTx=false;
+                e.Status.Frequency=3573000;
+                if(header.Contains("FT4")) e.Status.Mode="FT4";
+                e.Start(Utc);
+                int halts=0,cq=0;
+                e.RequestHalt=()=>++halts;
+                e.RequestCq=()=>++cq;
+                Call(form,"ReadRadioLine","20251231_235959.900(0)  "+header);
+                Call(form,"ReadRadioLine","20260101_000000.100(0)  handle_transceiver_update PTT Off Split On s.frequency:3673000 s.tx_frequency:0");
+                Call(form,"ReadRadioLine","20260101_000000.200(0)  handle_transceiver_update PTT Off Split Off s.frequency:0 s.tx_frequency:0");
+                Call(form,"ReadRadioLine","20260101_000000.300(0)  handle_transceiver_update PTT Off Split Off s.frequency:3573000 s.tx_frequency:14074000");
+                Call(form,"ReadRadioLine","20260101_000000.400(0)  annotation "+header);
+                Check(halts==0 && e.Armed);
+                Call(form,"ReadRadioLine","20260101_000014.068(0)  "+header);
+                e.Tick(Utc.AddSeconds(28),true);
+                Check(halts==1 && !e.Armed && h.Locked && cq==0 && e.Status.Frequency==3573000);
+                Check(h.Trip.Contains(header.Contains("PTT") ? "+100000 Гц" : header.Contains("FT4") ? "+10001 Гц" : "+10000 Гц"));
+            }
+        });
         run("A timely CI-V reply queued behind a slow UI keeps the query time and respects cancellation",delegate {
             using (var form=new MainForm(true))
             {
@@ -465,7 +602,8 @@ static class ProtectionTests
                 Check(!engine.Armed);
             }
         });
-        run("Protection background poll issues full UDP Halt TX to an isolated JTDX endpoint",delegate {
+        foreach (bool dial in new[] {false,true})
+        run((dial ? "Dial" : "Protection")+" background poll issues full UDP Halt TX to an isolated JTDX endpoint",delegate {
             using (var main=new MainForm(true))
             using (var bridge=new UdpBridge(0,"JTDX"))
             using (var peer=new UdpClient(new IPEndPoint(IPAddress.Loopback,0)))
@@ -485,8 +623,9 @@ static class ProtectionTests
                 Set(main,"clientVersion","2.2.160-32A-rc10"); Set(main,"lastSeen",DateTime.UtcNow);
                 Set(main,"meterProfile",true); Set(main,"nativeStatusSeen",true); Set(main,"jtdxPresent",true);
                 Set(main,"usbReading",true); // No COM worker, inject verified readbacks instead.
+                h.Limits.StopTx=!dial;
                 Call(main,"MeterTick");
-                Check(h.Guarding && Get(main,"meters")==null && (bool)Get(main,"meterPolling") && Flag(main,"MeterBlocked"));
+                Check(h.Guarding==!dial && Get(main,"meters")==null && (bool)Get(main,"meterPolling") && Flag(main,"MeterBlocked"));
                 Call(main,"OnMeterFrame",Rx(),0L,0L,Utc);
                 engine.Start(DateTime.UtcNow);
                 engine.Status.TxEnabled=engine.Status.Transmitting=true;
@@ -495,7 +634,8 @@ static class ProtectionTests
                     Set(main,"demo",false); // Use the real packet writer with our own loopback peer only.
                     try { original(); } finally { Set(main,"demo",true); }
                 };
-                Call(main,"OnMeterFrame",Tx(65,80),1L,1L,Utc);
+                if (dial) Call(main,"OnMeterContact",1L,1L,true,Dial+10000);
+                else Call(main,"OnMeterFrame",Tx(65,80),1L,1L,Utc);
                 var sender=new IPEndPoint(IPAddress.Loopback,0);
                 byte[] received=peer.Receive(ref sender);
                 var halt=QtPacket.Parse(received);

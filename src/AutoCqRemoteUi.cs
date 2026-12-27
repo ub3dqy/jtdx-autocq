@@ -282,7 +282,7 @@ namespace JtdxAutoCq
                 RigSnapshot snapshot;
                 try
                 {
-                    using (lane.Enter(icomClock)) snapshot = new RemoteOmniRig().Execute(name,value,cmd == null ? 0 : cmd.freq,link.Cap,valid);
+                    using (lane.Enter(icomClock)) snapshot = new RemoteOmniRig().Execute(name,value,cmd == null ? 0 : cmd.freq,link.Cap,valid,DiagnosticEvent);
                 }
                 catch (Exception) { snapshot = new RigSnapshot(); }
                 OnRemoteUi(link,delegate {

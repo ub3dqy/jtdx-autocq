@@ -66,6 +66,7 @@ namespace JtdxAutoCq
             DateTime now = DateTime.UtcNow;
             if (sessionTrace.Active && line.Length <= 2048)
                 sessionTrace.Add(new TraceFrame { Kind = TraceEvent.Native, AtUtc = now, Text = line });
+            if (meterProfile) ObserveNativeDial(line,now);
             decodeDiagnostics.Line(line, now);
             engine.OnLine(line, now);
             if (!demo) IcomError(line);

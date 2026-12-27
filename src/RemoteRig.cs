@@ -56,7 +56,7 @@ namespace JtdxAutoCq
         // Local startup only. A mode change selects a different filter memory, so
         // read its width *after* verifying USB-D/FIL1. Never restore RF POWER.
         static RigSnapshot RestoreStartup(RigSnapshot s, string mode, int dial,
-            Func<string,int,string> ask, Func<bool> valid)
+            Func<string,int,string> ask, Func<bool> valid,Action<string> trace)
         {
             int current = s.Hertz;
             s.Result = "stale";
@@ -84,10 +84,10 @@ namespace JtdxAutoCq
             {
                 s.Result = "frequency";
                 if (ask("2600",5) != DigitalFil1 || !StartupRx(current,ask,valid) ||
-                    ask("05"+FrequencyBcd(dial),1) != "FB") return s;
+                    !SetDial(s,dial,"запуск JTDX",ask,trace)) return s;
             }
+            else s.Hertz = ReadFrequency(ask);
             s.Result = "check";
-            s.Hertz = ReadFrequency(ask);
             s.Data = ask("2600",5) == DigitalFil1 && ask("0F",2) == "0F00";
             if (s.Hertz == dial && s.Data && ask("1A03",3) == Width3200 &&
                 ask("1C00",3) == "1C0000" && valid()) s.Result = "ok";
@@ -133,13 +133,47 @@ namespace JtdxAutoCq
         internal static int ReadFrequency(Func<string,int,string> ask)
         {
             string value = ask("03",6);
-            if (value.Length != 12 || !value.StartsWith("03",StringComparison.Ordinal)) throw new InvalidOperationException();
-            string hz = String.Concat(Enumerable.Range(0,5).Select(i => value.Substring(10-2*i,2)));
-            return Int32.Parse(hz,NumberStyles.None,CultureInfo.InvariantCulture);
+            int hz;
+            if (value.Length != 12 || !value.StartsWith("03",StringComparison.Ordinal) ||
+                !TryDecodeDial(value.Substring(2),out hz)) throw new InvalidOperationException();
+            return hz;
+        }
+
+        internal static bool TryDecodeDial(string bcd,out int hz)
+        {
+            hz=0;
+            if (bcd.Length!=10) return false;
+            string digits=String.Concat(Enumerable.Range(0,5).Select(i=>bcd.Substring(8-2*i,2)));
+            return Int32.TryParse(digits,NumberStyles.None,CultureInfo.InvariantCulture,out hz);
+        }
+
+        // Both AutoCQ dial writes pass here. A positive ACK is not a readback.
+        // Log the request before the potentially blocking OmniRig call.
+        static bool SetDial(RigSnapshot s,int hz,string origin,Func<string,int,string> ask,Action<string> trace)
+        {
+            string body="05"+FrequencyBcd(hz);
+            string command="Перестройка · AutoCQ · "+origin+" · CI-V "+body+" · "+
+                DialFrequency.Change((ulong)s.Hertz,(ulong)hz);
+            if (trace!=null) trace(command+" · запрос");
+            string result="нет подтверждения отправки или ответа";
+            try
+            {
+                string reply=ask(body,1);
+                if (reply!="FB")
+                {
+                    result=reply=="FA" ? "отказ FA" : "неверный ответ";
+                    return false;
+                }
+                result="ответ FB · частота не прочитана";
+                s.Hertz=ReadFrequency(ask);
+                result="ответ FB · CI-V 03 · "+s.Hertz+" Гц · "+(s.Hertz==hz ? "подтверждено" : "расхождение");
+                return true;
+            }
+            finally { if (trace!=null) trace(command+" · "+result); }
         }
 
         internal static RigSnapshot Run(int status, string action, int value, int expected, int cap,
-            Func<string,int,string> ask, Func<bool> valid)
+            Func<string,int,string> ask, Func<bool> valid,Action<string> trace=null)
         {
             var s = new RigSnapshot();
             if (status == 3)
@@ -159,7 +193,7 @@ namespace JtdxAutoCq
             s.Online = true;
             if (action == "read") { s.Result = "ok"; return s; }
             if (s.Hertz != expected || !valid()) { s.Result = "stale"; return s; }
-            if (action == "startup") return RestoreStartup(s,mode,value,ask,valid);
+            if (action == "startup") return RestoreStartup(s,mode,value,ask,valid,trace);
             if (action == "start" || action == "resume")
             {
                 s.Result = s.Ready(expected, cap) && s.Power == value ? "ok" : "check";
@@ -184,8 +218,7 @@ namespace JtdxAutoCq
             }
             if (action == "band")
             {
-                if (ask("05"+FrequencyBcd(value),1) != "FB") return new RigSnapshot();
-                s.Hertz = ReadFrequency(ask);
+                if (!SetDial(s,value,"пульт · диапазон",ask,trace)) return new RigSnapshot();
                 s.Data = ask("2600",5) == DigitalFil1;
                 s.Result = s.Hertz == value && s.Data ? "ok" : "check";
             }
@@ -272,6 +305,7 @@ namespace JtdxAutoCq
         dynamic rig;
         string expected, received;
         Func<bool> valid;
+        internal Action<string> ObservedDial;
         public void VisibleChange() {}
         public void RigTypeChange(int n) {}
         public void StatusChange(int n) {}
@@ -279,7 +313,23 @@ namespace JtdxAutoCq
         static string Hex(object bytes)
         { return bytes is byte[] ? BitConverter.ToString((byte[])bytes).Replace("-","") : ""; }
         public void CustomReply(int number, object cmd, object reply)
-        { if (number == 1 && Hex(cmd) == expected) received = Hex(reply); }
+        {
+            if (number!=1) return;
+            string sent=Hex(cmd);
+            if (sent==expected) { received=Hex(reply); return; }
+            // Only observe complete frequency writes actually delivered to this sink.
+            // A CustomReply event does not identify the client that made the request.
+            if (ObservedDial==null || !sent.StartsWith("FEFE94",StringComparison.Ordinal) ||
+                !sent.EndsWith("FD",StringComparison.Ordinal)) return;
+            string vfo;
+            if (sent.Length==22 && sent.Substring(8,2)=="05") vfo="";
+            else if (sent.Length==24 && sent.Substring(8,4)=="2500") vfo=" · выбранный VFO";
+            else if (sent.Length==24 && sent.Substring(8,4)=="2501") vfo=" · второй VFO";
+            else return;
+            int hz;
+            if (!Icom7300.TryDecodeDial(sent.Substring(sent.Length-12,10),out hz) || hz<=0) return;
+            ObservedDial("Перестройка · OmniRig CustomReply · источник неизвестен · CI-V "+sent+vfo+" · "+hz+" Гц");
+        }
 
         string Query(string body, int replySize)
         { return Transfer(body,replySize,Access.Control); }
@@ -314,10 +364,10 @@ namespace JtdxAutoCq
             return Icom7300.Decode(expected,received);
         }
 
-        internal RigSnapshot Execute(string action, int value, int hz, int cap, Func<bool> permitted)
+        internal RigSnapshot Execute(string action, int value, int hz, int cap, Func<bool> permitted,Action<string> trace=null)
         {
             return WithRig(permitted,new RigSnapshot(),
-                ()=>Icom7300.Run((int)rig.Status,action,value,hz,cap,Query,permitted));
+                ()=>Icom7300.Run((int)rig.Status,action,value,hz,cap,Query,permitted,trace));
         }
 
         internal RigSnapshot ConfirmReceive(Func<bool> permitted)

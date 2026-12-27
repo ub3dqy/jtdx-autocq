@@ -32,7 +32,7 @@ namespace JtdxAutoCq
                 title.Padding=new Padding(17,0,0,0);
                 title.Font=new Font("Segoe UI Semibold",16F);
                 var settings=owner.meterHistory.Limits;
-                enabled.Text="Останавливать передачу JTDX и выключать автомат";
+                enabled.Text="Останавливать TX при высоком КСВ или низкой Po";
                 enabled.Font=new Font("Segoe UI Semibold",11F);
                 enabled.Checked=settings.StopTx;
                 enabled.SetBounds(23,69,557,32);
@@ -67,8 +67,9 @@ namespace JtdxAutoCq
 
             void Hint()
             {
-                hint.Text=enabled.Checked ? "Защита работает и при закрытом окне приборов, пока AutoCQ подключён к JTDX через OmniRig Rig 1." :
-                    "Будут только предупреждения в открытом окне приборов. AutoCQ не остановит передачу при превышении порога.";
+                hint.Text=(enabled.Checked ? "Закрытие окна приборов не отключает защиту." :
+                    "По КСВ и Po останутся только предупреждения.")+
+                    "\r\nПри смене частоты AutoCQ всегда остановит сеанс и запросит снятие TX.";
                 hint.ForeColor=enabled.Checked ? Teal : Color.DarkRed;
             }
 

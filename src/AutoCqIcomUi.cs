@@ -193,7 +193,7 @@ namespace JtdxAutoCq
                         check.Native(icomClock.ElapsedMilliseconds) && icomClock.ElapsedMilliseconds<until;
                     using(lane.Enter(icomClock))
                         if (valid() && JtdxOutputRig() && JtdxPatcher.IsRunning())
-                            result=new RemoteOmniRig().Execute("startup",baseline,expected,100,valid);
+                            result=new RemoteOmniRig().Execute("startup",baseline,expected,100,valid,DiagnosticEvent);
                 }
                 catch (Exception) { }
                 IcomReturn(delegate {

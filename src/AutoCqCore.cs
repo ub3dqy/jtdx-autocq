@@ -212,6 +212,8 @@ namespace JtdxAutoCq
         internal Action<string> Diagnostic = delegate { };
         public Action<OperatingSession> SessionFinished = delegate { };
         public OperatingSession Session { get; private set; }
+        internal ulong SessionFrequency { get { return sessionFrequency; } }
+        internal DateTime SessionStartedAt { get { return sessionStartedAt; } }
         public Action RequestCq = delegate { };
         public Action RequestHalt = delegate { };
         public Action<DecodedMessage> RequestReply = delegate { };
@@ -424,8 +426,9 @@ namespace JtdxAutoCq
             unconfirmedManualCall = null;
             ResetContact();
             sentAcknowledgedReports.Clear();
-            Notice(reason);
+            // Send Halt TX before the UI and the diagnostic log can block.
             if (halt) RequestHalt();
+            Notice(reason);
             if (finished != null)
             {
                 finished.StoppedUtc = DateTime.UtcNow;
@@ -974,7 +977,7 @@ namespace JtdxAutoCq
 
         static string CleanCall(string call) { return Callsign.Clean(call); }
         static string[] Words(string text) { return text.ToUpperInvariant().Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries); }
-        static DateTime? RadioTime(string line)
+        internal static DateTime? RadioTime(string line)
         {
             DateTime value;
             if (line.Length >= 19 && line[15] == '.' && DateTime.TryParseExact(line.Substring(0,19), "yyyyMMdd_HHmmss.fff", CultureInfo.InvariantCulture,

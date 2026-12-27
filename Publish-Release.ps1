@@ -122,6 +122,7 @@ $entries = [ordered]@{
     'docs/ic7300-meters-tuner.png' = 'docs/ic7300-meters-tuner.png'
     'docs/ic7300-meters-retuned.png' = 'docs/ic7300-meters-retuned.png'
     'docs/ic7300-protection.png' = 'docs/ic7300-protection.png'
+    'docs/ic7300-frequency-stop.png' = 'docs/ic7300-frequency-stop.png'
     'docs/ic7300-meters-rx.png' = 'docs/ic7300-meters-rx.png'
     'docs/ic7300-meters-blocked.png' = 'docs/ic7300-meters-blocked.png'
     'docs/ic7300-meters-lost.png' = 'docs/ic7300-meters-lost.png'

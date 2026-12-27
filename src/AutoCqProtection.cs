@@ -21,9 +21,9 @@ namespace JtdxAutoCq
         {
             get
             {
-                return meterProfile && (meterHistory.Locked || MeterProtectionEnabled &&
-                    (!meterHistory.FreshRx(icomClock.ElapsedMilliseconds) || engine.Status==null ||
-                    meterHistory.Live.Hertz!=(long)engine.Status.Frequency));
+                return meterProfile && (meterHistory.Locked || !meterHistory.FreshRx(icomClock.ElapsedMilliseconds) ||
+                    engine.Status==null || meterHistory.Live.Hertz!=(long)engine.Status.Frequency ||
+                    lastHardwareHz!=0 && lastHardwareHz!=engine.Status.Frequency);
             }
         }
 
@@ -77,7 +77,7 @@ namespace JtdxAutoCq
             meterHistory.Disconnect();
             meterHistory.Acknowledge();
             meterOpened=nextMeter=icomClock.ElapsedMilliseconds;
-            Log("IC-7300 · "+(value.StopTx ? "Защита TX включена. " : "Только предупреждения. ")+value.Summary());
+            Log("IC-7300 · "+(value.StopTx ? "Защита TX включена. " : "КСВ и Po только с предупреждением. ")+value.Summary());
             RefreshMeters();
         }
 
@@ -167,6 +167,7 @@ namespace JtdxAutoCq
             var previous=h.Live;
             string warning=h.Accept(frame,sample,now,utc);
             if (h.Last!=sample || h.Live!=frame) return;
+            ObserveHardwareDial(sample,now,frame.Tx,frame.Hertz);
             meterLost=false;
             if (delayed) Log("IC-7300 · Показания снова поступают. Проверяю КСВ и мощность.");
             bool managed=engine.Armed || startingWithHistory || PossibleTx;
@@ -270,7 +271,7 @@ namespace JtdxAutoCq
             h.Guarding=linked && h.Limits.StopTx;
             if (h.Locked && linked && h.RetryHalt(now,PossibleTx)) SendHalt();
             // The form is only a view. Closing or minimizing it must not disarm the guard.
-            bool needed=!closeWhenDone && (meters!=null || h.Guarding || h.Locked || linked && usb!=null);
+            bool needed=!closeWhenDone && (meters!=null || h.Locked || linked);
             if (!needed || MeterSuspended)
             {
                 if (meterPolling) { ++meterEpoch; meterPolling=false; }
@@ -299,7 +300,8 @@ namespace JtdxAutoCq
             pendingMeter=lane;
             int epoch=meterEpoch;
             int emergency=linked ? h.EmergencyFrequency(now) : 0;
-            bool details=emergency==0 && !meterLost && !h.Checking && now>=retryMeterDetails &&
+            bool details=(meters!=null || h.Guarding || usb!=null) &&
+                emergency==0 && !meterLost && !h.Checking && now>=retryMeterDetails &&
                 (h.Live==null || now-h.Last<1200);
             bool pollTuner=meters!=null;
             waitingDetails=details;
@@ -311,8 +313,9 @@ namespace JtdxAutoCq
                 try
                 {
                     using (lane.Enter(icomClock,0))
-                        if (valid()) frame=new RemoteOmniRig().ReadMeters(valid,details,emergency,
-                            (tx,hz)=>PostMeterResult(lane,epoch,now,at=>h.Contact(now,tx,hz)),
+                        if (valid()) frame=new RemoteOmniRig { ObservedDial=msg=>IcomReturn(()=>DiagnosticEvent(msg)) }
+                            .ReadMeters(valid,details,emergency,
+                            (tx,hz)=>PostMeterResult(lane,epoch,now,at=>OnMeterContact(now,at,tx,hz)),
                             core=>PostMeterResult(lane,epoch,now,at=>OnMeterFrame(core,now,at,utc)),
                             ()=>pollTuner && valid() && icomClock.ElapsedMilliseconds-now<MeterBudget-350);
                 }

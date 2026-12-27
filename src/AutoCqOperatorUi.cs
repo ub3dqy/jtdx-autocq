@@ -129,6 +129,8 @@ namespace JtdxAutoCq
             RequireRadio();
             string file = PrimaryLogbook();
             int request = ++historyStartRequest;
+            pendingDialHz=engine.Status==null ? 0 : engine.Status.Frequency;
+            dialStartedAt=icomClock.ElapsedMilliseconds;
             startingWithHistory = true;
             UpdateUi();
             ReadLogbook(file, (history, failure) => {

@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.77.0")]
-[assembly: AssemblyFileVersion("0.9.77.0")]
+[assembly: AssemblyVersion("0.9.78.0")]
+[assembly: AssemblyFileVersion("0.9.78.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.77";
+        const string ModuleVersion = "0.9.78";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -489,7 +489,9 @@ namespace JtdxAutoCq
 
         void OpenGuide()
         {
-            if (lists.SelectedIndex == 0 && engine.Waiting.Rows.Any(row => row.PauseReason == CallerQueue.Busy))
+            if (meterProfile && meterHistory.Locked)
+                OpenGuide("ic7300-protection","защита-передачи-ic-7300");
+            else if (lists.SelectedIndex == 0 && engine.Waiting.Rows.Any(row => row.PauseReason == CallerQueue.Busy))
                 OpenGuide("caller-queue", "5-очередь-кого-вызовет-программа");
             else OpenGuide(false);
         }
@@ -947,6 +949,8 @@ namespace JtdxAutoCq
                 || remote.Clock.ElapsedMilliseconds >= remoteStartUntil))
                 throw new InvalidOperationException("Срок команды пульта истёк.");
             engine.Start(started, search, expeditions);
+            dialStartedAt=icomClock.ElapsedMilliseconds;
+            if (meterProfile) DiagnosticEvent("Контроль частоты · сеанс "+engine.SessionFrequency+" Гц · "+engine.Status.Mode);
             sessionTrace.Start(started, engine.Status, engine.Options, engine.UseNativeSelection,
                 expeditions != null ? "Экспедиции" : search != null ? "HAMLOG" : engine.Monitoring ? "Мониторинг" : "Автомат CQ");
             TraceAction(TraceEvent.Decision, lastNotice);
@@ -1088,6 +1092,7 @@ namespace JtdxAutoCq
                     replayWanted = true;
                 if (engine.Status == null || engine.Status.DxCall != packet.Status.DxCall || engine.Status.TxFirst != packet.Status.TxFirst) queueUiDirty = true;
                 DateTime now = DateTime.UtcNow;
+                ObserveStatusDial(packet.Status);
                 sessionTrace.Status(packet.Status, now);
                 decodeDiagnostics.Status(packet.Status, now);
                 engine.OnStatus(packet.Status, now);
@@ -1213,6 +1218,14 @@ namespace JtdxAutoCq
                     (s.Frequency / 1000000.0).ToString("F6"), s.Mode,
                     String.IsNullOrEmpty(s.DxCall) ? "DX —" : "DX " + s.DxCall, period);
                 radio.ForeColor = s.Transmitting ? Amber : Color.White;
+                if (trip && meterHistory.Live!=null && meterHistory.Last>=0 &&
+                    icomClock.ElapsedMilliseconds-meterHistory.Last<MeterHistory.StaleMs &&
+                    (ulong)meterHistory.Live.Hertz!=s.Frequency)
+                {
+                    radio.Text=String.Format(IcomMeters.Ru,"IC-7300  {0:F6} МГц    ·    JTDX  {1:F6} МГц    ·    {2}",
+                        meterHistory.Live.Hertz/1000000m,s.Frequency/1000000m,meterHistory.Live.Tx ? "TX" : "RX");
+                    radio.ForeColor=Color.Salmon;
+                }
             }
             else
             {
@@ -1254,13 +1267,17 @@ namespace JtdxAutoCq
             journal.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + message + Environment.NewLine);
             DiagnosticEvent(message);
         }
+        readonly object diagnosticLock = new object();
         void DiagnosticEvent(string message)
         {
             if (demo || settings == null) return;
             try
             {
-                Directory.CreateDirectory(settings.StateDirectory);
-                File.AppendAllText(Path.Combine(settings.StateDirectory, "runtime.log"), DateTimeOffset.Now.ToString("O") + " " + message + Environment.NewLine, new UTF8Encoding(false));
+                lock (diagnosticLock)
+                {
+                    Directory.CreateDirectory(settings.StateDirectory);
+                    File.AppendAllText(Path.Combine(settings.StateDirectory, "runtime.log"), DateTimeOffset.Now.ToString("O") + " " + message + Environment.NewLine, new UTF8Encoding(false));
+                }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -1296,6 +1313,11 @@ namespace JtdxAutoCq
                     x.WriteElementString("JtdxCat", cat == null ? "unused" : CatNative ? "online" : "waiting");
                     x.WriteElementString("RadioStartAllowed", (RemoteConnected() && CanStartRadio).ToString());
                     x.WriteElementString("MeterProtection", MeterProtectionEnabled.ToString());
+                    x.WriteElementString("DialGuardHz",meterProfile && ProtectedDial>0 ?
+                        ProtectedDial.ToString(CultureInfo.InvariantCulture) : "");
+                    x.WriteElementString("MeterFrequencyHz",meterProfile && meterHistory.Live!=null &&
+                        icomClock.ElapsedMilliseconds-meterHistory.Last<MeterHistory.StaleMs ?
+                        meterHistory.Live.Hertz.ToString(CultureInfo.InvariantCulture) : "");
                     x.WriteElementString("MeterTrip", meterHistory.Trip);
                     x.WriteElementString("MeterResetAllowed", CanResetMeter.ToString());
                     x.WriteElementString("MeterResetBlock", meterHistory.Locked ? MeterResetBlock : "");

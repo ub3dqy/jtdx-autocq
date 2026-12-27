@@ -111,7 +111,9 @@ Open **«Приборы IC-7300»** (IC-7300 meters) and select **«Поверх
 
 Below the meters, one click on **BYPASS** switches the IC-7300 tuner on or off. The button label shows the next action. One click on **TUNER · Настроить** starts matching with a brief transmission. Check the Bypass LED on an external tuner. [Reading the tuner status](USER-GUIDE.en.md#bypass-and-tuner)
 
-**Transmit protection** stays active with the panel closed while AutoCQ is connected to JTDX through OmniRig Rig 1. By default, AutoCQ stops automation and sends a stop request at SWR 2.0 or above, or after two seconds of zero output. Adjust the limits in **«Настройки защиты»**. [Set limits and reset protection](USER-GUIDE.en.md#ic-7300-transmit-protection)
+**Stop automation and wait for receive before tuning.** In every FT8 and FT4 mode, AutoCQ checks the session frequency against the IC-7300 via OmniRig Rig 1. On the first mismatch it stops automation and sends Halt TX to JTDX, even if JTDX still shows the original dial. The log shows both frequencies and the difference in hertz. [What to do after a stop and where to find tuning commands](USER-GUIDE.en.md#ic-7300-transmit-protection)
+
+**Transmit protection** stays active with the panel closed. It also trips at SWR 2.0 or above, or after two seconds of zero output by default. Adjust these limits in **«Настройки защиты»**. Frequency checks remain active regardless of these settings.
 
 **«Повтор опроса» (Retrying)** means the IC‑7300 replied but some readings are late. When frequency and RX/TX state match JTDX, AutoCQ allows up to one more second to collect the readings. No action is needed. Automation continues if the checks pass. With USB recovery enabled, the link check also runs when SWR and power protection is set to warnings only.
 

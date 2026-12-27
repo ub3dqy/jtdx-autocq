@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.77 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.78 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -110,6 +110,14 @@ The **Bypass** LED lights when the LDG inserts no inductance or capacitance. To 
 
 Protection is on by default when JTDX uses the IC-7300 through OmniRig Rig 1. Keep AutoCQ running. You can close the meter window. Protection covers FT8 and FT4, including calls made manually in JTDX, monitoring, award and expedition searches and sessions started from the website.
 
+**Stop automation and wait for receive before tuning.** To start, AutoCQ needs a fresh RX reading and matching dial frequencies on the IC-7300 and in JTDX. It keeps this reference throughout the session, including pauses. You can still change the audio offset on the JTDX waterfall.
+
+At the first mismatch, even 1 Hz, AutoCQ stops automation and sends Halt TX to JTDX. It checks CI-V replies from the radio, JTDX status messages and the JTDX log entries for transmissions and PTT release. Polls normally start about 0.6 seconds apart when the channel is free. CAT delays can increase this interval. Returning to the original frequency does not restart automation.
+
+![The IC-7300 moved to 3.673000 MHz while JTDX still shows 3.573000 MHz](docs/ic7300-frequency-stop.png)
+
+**Tracing a change.** In %LOCALAPPDATA%\JtdxAutoCQ\runtime.log search for «Перестройка» for tuning commands and «Контроль частоты» for the stop reason. For AutoCQ commands, the log records the target, CI-V command, reply and readback. It separately records JTDX band selections, commands visible through OmniRig and observed frequency changes. Some external commands are invisible to AutoCQ. A changed reading alone cannot identify the sender.
+
 To change the limits, stop automation and wait for receive. Open **«Приборы IC-7300» → «Настройки защиты»** (Meters → Protection settings) or **«Журнал и дипломы → IC-7300 · Защита передачи»**. Set your limits and click **«Сохранить»** (Save). Your choices survive restarts.
 
 ![Default AutoCQ transmit protection settings](docs/ic7300-protection.png)
@@ -118,7 +126,7 @@ To change the limits, stop automation and wait for receive. Open **«Прибо�
 - Set **output Po** from 0 to 99% of the output meter scale. Zero detects a complete loss of output. A setting of 5% detects output of 5% or less. Choose a value below your normal Po reading on that band.
 - The **delay** of 1 to 4 seconds applies only to low Po in USB-D or LSB-D. The default is 2 seconds. The timer resets when output recovers, the radio returns to receive or measurements are interrupted.
 
-Clear **«Останавливать передачу JTDX и выключать автомат»** for SWR and power warnings only. USB recovery has its own link check. It can stop automation if the radio stops responding, even with the meter window closed.
+Clear **«Останавливать TX при высоком КСВ или низкой Po»** for SWR and power warnings only. Frequency checks continue even with USB recovery turned off. USB recovery has its own link check and can stop automation if the radio stops responding.
 
 When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs the reason. If the IC-7300 is still transmitting on the same frequency, AutoCQ retries the stop and attempts to return the radio to receive over CI-V. Check that the radio has actually stopped transmitting.
 

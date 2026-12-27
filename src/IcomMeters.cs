@@ -151,13 +151,14 @@ namespace JtdxAutoCq
         int contactHz;
         internal bool Checking;
 
-        internal void Contact(long sample,bool tx,int hz)
+        internal bool Contact(long sample,bool tx,int hz)
         {
-            if (sample<=Last || sample<=contactAt || hz<=0) return;
+            if (sample<=Last || sample<=contactAt || hz<=0) return false;
             contactAt=sample;
             contactTx=tx;
             if (tx) unconfirmedTx=true;
             contactHz=hz;
+            return true;
         }
 
         internal bool RecentContact(long now)
@@ -189,6 +190,17 @@ namespace JtdxAutoCq
             tripHertz=Live.Hertz;
             nextHalt=now+750;
             return true;
+        }
+
+        // A dial change is independent of the optional Po and SWR limits.
+        // A sample taken before this trip must never authorize a reset.
+        internal void TripDial(long now,int hz,string reason)
+        {
+            if (Locked) return;
+            Trip=Alert=reason;
+            tripAt=now;
+            tripHertz=hz;
+            nextHalt=now+750;
         }
 
         internal bool LinkLost(long now,bool transmitting,int dial,string reason=null)

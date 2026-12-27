@@ -168,7 +168,7 @@ namespace JtdxAutoCq
             {
                 TextAt(g,alert ? history.Alert : tx ? "Идёт передача" : "Приём",
                     18,391,701,34,20,alert ? Color.White : state,true);
-                string protection=history.Guarding ? "Защита TX включена" : "Только показания";
+                string protection=history.Guarding ? "Защита TX включена" : "КСВ и Po · предупреждения";
                 TextAt(g,protection+"   ·   "+history.Limits.Summary()+(f.Vd<0 ? "   ·   Опрос сокращён" : ""),
                     18,422,704,24,15,alert ? Light : Soft);
             }
