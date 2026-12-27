@@ -11,7 +11,7 @@ You could let it work for an hour, answering callers and looking for another sta
 ## What AutoCQ can do
 
 - **Continue after each QSO.** Answer callers, return to CQ and alternate CQ with calling another station.
-- **Finish the exchange.** AutoCQ repeats the sign-off each time the current station sends another report. When the station goes quiet, it sends the configured number of retries and listens for a reply after each.
+- **Finish the exchange.** AutoCQ repeats the sign-off for each new report addressed to you. A report to someone else leaves your pending RR73 retry in place. The configured retry limit applies while you receive no reply.
 - **Work to a timer.** Finish the current contact and handle available queued callers when time runs out.
 - **Follow your preferences.** Prioritize selected DXCC entities, skip excluded entities and answer new stations first when several call together.
 - **Keep a queue.** If a waiting caller sends a report to another operator, AutoCQ saves the caller’s place and tries again later. [How the queue works](USER-GUIDE.en.md#5-the-station-queue).
@@ -55,6 +55,8 @@ To preview without a radio, run `JTDX-AutoCQ.exe --demo`. Demo mode uses sample 
 To add current priorities to your targets, click **«Цели мониторинга» → «Добавить приоритетные DXCC» → «Применить»**. AutoCQ skips duplicates and excluded entities. [How profiles work](USER-GUIDE.en.md#priority-and-monitoring-profiles)
 
 Open **«Цели мониторинга»** (Monitoring targets), select DXCC entities and add callsigns or patterns such as `9J*`. Enable **«Режим мониторинга»**, then **«2. Включить мониторинг»**. AutoCQ waits for fresh CQ, 73, RRR or RR73 from matching stations in the left pane. For a sign-off, the sender is selected.
+
+If the sender also gives someone else a report in that period, AutoCQ marks the station **«Занят другой связью»** (Busy) and keeps looking. A fresh CQ or sign-off in a later period makes the station eligible again. This also applies to DXCC priorities.
 
 **«Одна связь на цель на диапазоне»** means one contact per selected target per band. If Japan is a DXCC target and your log already contains a Japanese contact on 20 m, that country target is complete on 20 m. Clear the checkbox to call more Japanese stations on that band. Exact callsign and pattern targets are checked against their own matches. DXCC exclusions also apply.
 

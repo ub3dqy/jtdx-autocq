@@ -370,7 +370,7 @@ namespace JtdxAutoCq
         OmniRigChannel RetireRigChannel()
         {
             var old=channel;
-            old.Retired=true;
+            old.Retire();
             channel=new OmniRigChannel();
             ++usbPollEpoch; ++dialEpoch; ++usbEpoch;
             usbReading=catReading=rigReading=correctingDial=usbRestoring=false;

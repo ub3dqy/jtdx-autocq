@@ -88,10 +88,38 @@ static class RenderScreenshots
             Save(form, Path.Combine(directory, "busy-caller-demo.png"));
         }
     }
+    static void SaveBusyTarget(string directory)
+    {
+        using (var form = new MainForm(true))
+        {
+            ((Timer)Field(form,"timer")).Stop();
+            var engine = (AutoCqEngine)Field(form,"engine");
+            engine.Options.MonitorCalls = new[] { "W4ABC", "W5ABC" };
+            ((CheckBox)Field(form,"monitor")).Checked = true;
+            DateTime now = DateTime.UtcNow;
+            engine.Start(now.AddSeconds(-30));
+            engine.Cqs.Invalidate();
+            Action<string,int,uint> decode = (text,snr,hz) => engine.OnDecode(new DecodedMessage {
+                IsNew = false, Mode = "~", Snr = snr, DeltaFrequency = hz,
+                Milliseconds = (uint)now.TimeOfDay.TotalMilliseconds, Message = text
+            }, now);
+            decode("W9XYZ W4ABC -12", -11, 480);
+            decode("W7ABC W4ABC RR73", -11, 480);
+            decode("CQ W5ABC FN20", -9, 1650);
+            engine.Tick(now,true);
+            if (!engine.Cqs.Find("W4ABC").Busy || engine.Status.DxCall!="W5ABC")
+                throw new Exception("The demo did not skip the busy target.");
+            ((TabControl)Field(form,"lists")).SelectedIndex=1;
+            Invoke(form,"UpdateUi");
+            Save(form,Path.Combine(directory,"busy-target-demo.png"));
+        }
+    }
     [STAThread] static void Main(string[] args)
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        bool sequencingOnly = args.Length > 1 && args[1] == "sequencing";
+        if (args.Length == 1 || sequencingOnly) SaveBusyTarget(directory);
         if (args.Length == 1 || args[1] == "target-profiles")
         {
             using (var main = new MainForm(true))
@@ -142,9 +170,9 @@ static class RenderScreenshots
             SaveOperatorTools(directory);
             return;
         }
-        if (!powerOnly) SaveExpeditions(directory);
+        if (!powerOnly && !sequencingOnly) SaveExpeditions(directory);
         if (args.Length > 1 && args[1] == "expeditions") return;
-        if (!powerOnly) SaveOperatorTools(directory);
+        if (!powerOnly && !sequencingOnly) SaveOperatorTools(directory);
         string version=typeof(MainForm).Assembly.GetName().Version.ToString(3);
         using(var form=new MainForm(true))
         {
@@ -192,6 +220,7 @@ static class RenderScreenshots
             Invoke(form, "UpdateUi");
             Save(form, Path.Combine(directory, "signoff-retry-demo.png"));
         }
+        if (sequencingOnly) return;
         using(var form=new MainForm(true))
         {
             ((Timer)Field(form,"timer")).Stop();

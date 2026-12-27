@@ -304,7 +304,7 @@ namespace JtdxAutoCq
             bool pollTuner=meters!=null;
             waitingDetails=details;
             DateTime utc=DateTime.UtcNow;
-            IcomWorker(delegate {
+            if (!lane.TryPollMeters(delegate {
                 MeterFrame frame=null;
                 Func<bool> valid=()=>!lane.Retired && meterEpoch==epoch &&
                     icomClock.ElapsedMilliseconds-now<MeterBudget;
@@ -338,7 +338,11 @@ namespace JtdxAutoCq
                     }
                     if (details) CompleteMeterDetails(frame,now);
                 });
-            });
+            }))
+            {
+                pendingMeter=null;
+                waitingDetails=false;
+            }
         }
     }
 }

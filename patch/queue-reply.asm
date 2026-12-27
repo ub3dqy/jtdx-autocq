@@ -116,6 +116,7 @@ entry restore_terminal_tx
 entry restore_terminal_text
 entry cat_gui
 entry cat_dialog_exec
+entry busy_during_signoff
 
 ; Mutable state begins after the two code pages, in a non-executable section.
 select_until equ 0x142d19000
@@ -600,8 +601,8 @@ control_packet:
     je .bare
     cmp edx, 34                   ; 21-byte lease, type, mode, dial frequency, ASCII DX
     jb .end
-    and al, 14
-    cmp al, 14                    ; managed and actively allowing a terminal repeat
+    and al, 10
+    cmp al, 10                    ; scoped listen (10) or repeat (14). Only bit 4 allows PTT.
     jne .end
     mov al, [rcx+21]
     sub al, 4
@@ -1485,6 +1486,27 @@ cat_gui:
     ucomisd xmm0, [rcx+0x488]
     jmp 0x14010d478
 rig_open_slot db '1rigOpen ()',0
+
+; readFromStdout: a report addressed to a third party would normally
+; cancel the exchange before the decoder delivers the rest of the slot.
+; During a scoped sign-off leave the decision to FinishTerminal. No TX
+; command is issued here. The normal PTT gate still waits for permission.
+busy_during_signoff:
+    test byte [rel lease_flags], 8
+    jz .original
+    cmp byte [rbx+0x2e44], 0      ; never interfere with a halt during TX
+    jne .original
+    cmp byte [rbx+0x2e45], 0
+    jne .original
+    cmp byte [rbx+0x2e47], 0
+    jne .original
+    cmp byte [rbx+0x5f8], 0
+    jne .original
+    require_tx_scope .original
+    jmp 0x1400cb3ab              ; normal decode processing without the busy halt
+.original:
+    state_load {0x48,0x8d,0x15}, 0x141358c00  ; original busy reason
+    jmp 0x1400cc2c2
 
 lease_expiry equ $$ + (select_until - 0x142d17000)
 text_section_end:

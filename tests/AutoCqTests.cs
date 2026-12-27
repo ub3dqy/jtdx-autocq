@@ -2280,6 +2280,52 @@ class AutoCqTests
                     e.Tick(At.AddSeconds(120),true);
                     Assert(c.SequenceEqual(new[]{"HALT","REPLY IK4LZH","CQ","HALT","REPLY RQ3P"}) && e.Armed,"Older CQ requests delayed the fresh station");
                 });
+                Run("The live sign-off scope survives third-party reports until the configured limit or an addressed final", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (int limit in new[] { 1, 2, 4 })
+                    foreach (bool lateFinal in new[] { false, true })
+                    {
+                        var engine = new AutoCqEngine { UseNativeSelection = true };
+                        engine.Options.Wait73Periods = limit;
+                        var radio = S(true, "W1AW"); radio.Mode = mode;
+                        engine.OnStatus(radio, At); engine.Start(At);
+                        int halt = 0;
+                        engine.RequestHalt = () => halt++;
+                        double slot = mode == "FT4" ? 7.5 : 15;
+                        string marker = mode == "FT4" ? ":" : "~";
+                        Assert(engine.ScopedTerminalMessage == 0, "Busy initial call must stop normally");
+                        engine.OnLine(Tx(At,"W1AW","RR73").Replace("FT8:", mode + ":"), At);
+                        engine.OnLine("QSO logged: W1AW", At.AddMilliseconds(10));
+                        for (int i=0; i<=limit; i++)
+                        {
+                            DateTime rx=At.AddSeconds(slot*(2*i+1)), next=rx.AddSeconds(slot);
+                            var third=D(rx, "W1AW", "-13"); third.Mode=marker; third.Message="G3ABC W1AW -13";
+                            radio.Decoding=true;
+                            engine.OnDecode(third,next.AddMilliseconds(-700));
+                            engine.Tick(next.AddMilliseconds(-650),true);
+                            Assert(engine.ScopedTerminalMessage == (i<limit ? 4 : 0) && !engine.RepeatFinal73
+                                && halt==0, "A foreign report lost the scoped hold or allowed TX during decoding");
+                            if (lateFinal && i==1)
+                            {
+                                var final=D(rx,"W1AW","73"); final.Mode=marker;
+                                engine.OnDecode(final,next.AddMilliseconds(-500));
+                            }
+                            radio.Decoding=false;
+                            engine.OnLine(DecodeFinished(next.AddMilliseconds(-340)),next.AddMilliseconds(-340));
+                            engine.Tick(next.AddMilliseconds(-200),true);
+                            if (i==limit || lateFinal && i==1)
+                            {
+                                Assert(halt==1 && !engine.RepeatFinal73 && engine.ScopedTerminalMessage==0
+                                    && engine.SilentTerminalRepeats==i && engine.ConfirmedCount==(lateFinal?1:0),
+                                    "Failed to honor the last reply or the retry limit");
+                                break;
+                            }
+                            Assert(halt==0 && engine.TerminalRepeatMessage==4 && engine.ScopedTerminalMessage==4,
+                                "The complete RX period did not grant the next RR73");
+                            engine.OnLine(Tx(next,"W1AW","RR73").Replace("FT8:",mode+":"),next);
+                        }
+                    }
+                });
                 Run("Two silent RR73 retries leave the final receive opportunity open", () => {
                     foreach (string final in new[] { null, "73", "RR73" })
                     {
@@ -3932,7 +3978,10 @@ class AutoCqTests
                         engine.OnDecode(unrelated, At.AddSeconds(14));
                         foreach (string ignored in new[] { "CQ DL1ZZC JO62", "CQ JA1ZZA PM95", "W7ZZD JA2ZZB -10", "QRZ JA2ZZB" })
                         {
-                            DecodedMessage decode = D(ignored.StartsWith("CQ JA1") ? At.AddMinutes(-1) : At, "JA2ZZB", "73");
+                            // A report in the current slot correctly blocks a simultaneous
+                            // sign-off. Here the report is from the preceding exchange.
+                            DecodedMessage decode = D(ignored.StartsWith("CQ JA1") ? At.AddMinutes(-1)
+                                : ignored.EndsWith("-10") ? At.AddSeconds(-30) : At, "JA2ZZB", "73");
                             decode.Message = ignored; decode.IsNew = false;
                             engine.OnDecode(decode, At.AddSeconds(14));
                         }
@@ -4068,6 +4117,42 @@ class AutoCqTests
                         string reason = attempts == 2 ? "Лимит попыток JA2ZZB исчерпан." : "JTDX завершил вызов JA2ZZB.";
                         Assert(e.Monitoring && notices.Contains(reason + " Возвращаюсь на приём.") && commands.Count == 1,
                             "The stop reason disagrees with the number of initial calls");
+                    }
+                });
+                Run("A simultaneous third-party report wins over a visible RR73 even on a filtered or reordered replay", () => {
+                    foreach (bool first in new[] { true, false })
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (string source in new[] { "UDP", "ALL", "visible" })
+                    {
+                        var e = new AutoCqEngine { UseNativeSelection=true };
+                        e.Options.MonitorEnabled=true;
+                        e.Options.MonitorCalls=new[] {"JA2ZZB", "JA3ZZC"};
+                        var radio=S(false, ""); radio.Mode=mode;
+                        e.OnStatus(radio,At); e.Start(At);
+                        var actions=new List<string>();
+                        e.RequestReply=d=>actions.Add(d.Message);
+                        double slot=mode=="FT4"?7.5:15;
+                        DateTime rx=At.AddSeconds(slot), now=rx.AddSeconds(slot-0.7);
+                        var done=D(rx,"JA2ZZB","RR73"); done.Message="W7ZZDD JA2ZZB RR73";
+                        done.IsNew=false; done.Mode=mode=="FT4"?":":"~";
+                        var other=done.Copy(); other.IsNew=source!="visible"; other.Message="G3ABC JA2ZZB -18";
+                        Action busy=()=>{
+                            if (source=="ALL")
+                                e.OnLine(rx.ToString("yyyyMMdd_HHmmss")+" -15 0.1 480 "+done.Mode+" "+other.Message+"  ^",now);
+                            else e.OnDecode(other,now);
+                        };
+                        if(first) busy();
+                        e.OnDecode(done,now);
+                        if(!first) busy();
+                        e.Cqs.Invalidate();
+                        e.OnDecode(done.Copy(),now);
+                        e.Tick(now,true);
+                        Assert(actions.Count==0 && e.Cqs.Find("JA2ZZB").Busy,source+" replay hid a report");
+                        var fresh=CqD(rx.AddSeconds(2*slot),"JA2ZZB");fresh.IsNew=false;fresh.Mode=done.Mode;
+                        now=now.AddSeconds(2*slot);
+                        e.OnDecode(fresh,now); e.OnDecode(done,now);
+                        e.Tick(now,true);
+                        Assert(actions.SequenceEqual(new[]{"CQ JA2ZZB FN20"}),"A fresh CQ must release the busy station");
                     }
                 });
                 Run("JTDX stopping one busy target keeps monitoring and its original timer", () => {

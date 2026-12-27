@@ -61,6 +61,41 @@ static class MeterTests
     {
         ProtectionTests.RunAll(run);
         TunerTests.RunAll(run);
+        run("Meter reads reuse one STA and retirement never waits for a blocked poll",delegate {
+            var lane=new OmniRigChannel();
+            var replacement=new OmniRigChannel();
+            using (var complete=new AutoResetEvent(false))
+            using (var unblock=new ManualResetEvent(false))
+            {
+                Thread first=null, current=null;
+                Action sample=delegate {
+                    Application.DoEvents();
+                    current=Thread.CurrentThread;
+                    complete.Set();
+                };
+                try
+                {
+                    for (int i=0;i<256;i++)
+                    {
+                        Check(lane.TryPollMeters(sample) && complete.WaitOne(5000));
+                        if (i==0) first=current;
+                        Check(current==first && first.IsBackground && first.GetApartmentState()==ApartmentState.STA);
+                    }
+                    Check(lane.TryPollMeters(delegate { complete.Set(); unblock.WaitOne(5000); }));
+                    Check(complete.WaitOne(5000));
+                    bool stale=false;
+                    Check(lane.TryPollMeters(delegate { stale=true; }) && !lane.TryPollMeters(sample));
+                    lane.Retire();
+                    Check(!lane.TryPollMeters(sample) && replacement.TryPollMeters(sample));
+                    Check(complete.WaitOne(3000) && current!=first && first.IsAlive);
+                    unblock.Set();
+                    Check(first.Join(3000) && !stale);
+                    replacement.Retire();
+                    Check(current.Join(3000));
+                }
+                finally { unblock.Set(); lane.Retire(); replacement.Retire(); }
+            }
+        });
         run("Completed OmniRig STA polls release WinForms thread handles",delegate {
             using (var form=new MainForm(true))
             using (var process=Process.GetCurrentProcess())

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.75 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.76 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -58,7 +58,12 @@
 <p><img loading="lazy" src="ic7300-meters-off.png" alt="Initial OFF reading"></p>
 <p><strong>TUNER</strong> turns yellow during tuning. If the radio reports tuning after OFF, the panel keeps a yellow notice visible after the cycle ends. The log records the frequency, RX or TX, the command and the radio’s replies.</p>
 <p><img loading="lazy" src="ic7300-meters-retuned.png" alt="Tuning detected after OFF"></p>
-<p><strong>External LDG AT-200ProII.</strong> Check the Bypass LED on the LDG. The IC-7300 reports its own ON, OFF or tuning state through CI-V. It cannot confirm the position of the external relays. In fully automatic mode the LDG can start tuning when RF arrives and SWR exceeds the threshold. In bypass the LDG switches to semi-automatic mode. See the <a href="https://irp.cdn-website.com/4d6cc687/files/uploaded/AT-200ProII_Manual_Rev_D_24.pdf#page=13">LDG manual, pages 10 and 13</a>. Avoid using a high-SWR transmission to check bypass.</p>
+<p><strong>External LDG AT-200ProII.</strong> To tune on request, check both settings while receiving.</p>
+<ol>
+<li>On the LDG, hold <strong>FUNC</strong> and tap <strong>C DN (AUTO)</strong>. The outer LEDs indicate <strong>Semi</strong>, the two middle LEDs in each row indicate <strong>Auto</strong>. To switch modes, press and release <strong>FUNC</strong>, then tap <strong>C DN</strong>. In Semi, high SWR alone will not trigger tuning during transmission. Leaving bypass does not automatically restore Auto. <a href="https://irp.cdn-website.com/4d6cc687/files/uploaded/AT-200ProII_Manual_Rev_D_24.pdf#page=10">LDG manual, pages 10, 13 and 16</a></li>
+<li>On the IC-7300, set <strong>MENU → SET → Function → Tuner → PTT Start</strong> to <strong>OFF</strong> to prevent PTT from starting a tuning cycle after a frequency change. <a href="https://www.icomjapan.com/support/manual/2271/">IC-7300 manual, sections 11 and 12</a></li>
+</ol>
+<p>The <strong>Bypass</strong> LED lights when the LDG inserts no inductance or capacitance. To tune from bypass, click <strong>«TUNER · Настроить»</strong> once. Skip the separate «Выйти из BYPASS» (Exit bypass) step, which can itself start a tuning transmission. Stop automation, switch off the amplifier and check that the frequency is clear. Avoid testing bypass by transmitting into a known high SWR.</p>
 <h3 id="ic7300-protection">IC-7300 transmit protection</h3>
 <p>Protection is on by default when JTDX uses the IC-7300 through OmniRig Rig 1. Keep AutoCQ running. You can close the meter window. Protection covers FT8 and FT4, including calls made manually in JTDX, monitoring, award and expedition searches and sessions started from the website.</p>
 <p>To change the limits, stop automation and wait for receive. Open <strong>«Приборы IC-7300» → «Настройки защиты»</strong> (Meters → Protection settings) or <strong>«Журнал и дипломы → IC-7300 · Защита передачи»</strong>. Set your limits and click <strong>«Сохранить»</strong> (Save). Your choices survive restarts.</p>
@@ -174,7 +179,7 @@
 <h3>When the other station repeats its report</h3>
 <p>Say you send RR73 and the other station sends its report again. AutoCQ sends another RR73. Each new report resets the retry counter. With the setting at 2, the first quiet receive period is followed by up to two extra retries, with a chance to reply after each.</p>
 <p>A final 73, RR73 or RRR completes the exchange and the session continues. If another report arrives after the last retry, AutoCQ sends another sign-off and starts counting again.</p>
-<p>A report your contact sends to another station leaves your RR73 retry in place. If JTDX still sends an ordinary report, AutoCQ listens through the reply period and continues the session within your retry limit.</p>
+<p>Once you have sent RR73 or 73, a report to someone else leaves your pending retry and counter in place. AutoCQ waits for the remaining decodes in that period. If there is no reply to you, it repeats the sign-off within your limit. This applies to FT8 and FT4 in both normal operation and monitoring. A manual Halt Tx still stops transmission.</p>
 <p><img loading="lazy" src="signoff-retry-demo.png" alt="DL1AAA sends another report and the unanswered retry count returns to zero"></p>
 <h2 id="caller-queue">5. The station queue</h2>
 <p>Incoming callers are queued automatically. Among stations calling in the same period, those not yet worked on the current band and mode come first. DXCC priorities and queue order then apply.</p>
@@ -188,8 +193,10 @@
 <h2>6. DXCC priorities and exclusions</h2>
 <p><strong>«Приоритетные DXCC»</strong> selects preferred entities. Before its own CQ, AutoCQ can call an eligible priority station from the left pane. <strong>«Вызывать приоритетные DXCC после 73, RRR или RR73»</strong> also allows selecting a station after one of those messages.</p>
 <p>The <strong>sender</strong> is selected. In “AA1AA JA1BBB 73”, JA1BBB sent the sign-off and becomes the candidate. The message must be fresh and available through JTDX's display filter.</p>
+<p>Suppose W4ABC sends “W7ABC W4ABC RR73” and “W9XYZ W4ABC -12” in the same period. W4ABC is already working the next station. AutoCQ skips W4ABC in priority selection and monitoring, even if only RR73 appears in the left pane and the report is available in ALL.TXT. A fresh CQ or sign-off in a later period makes W4ABC eligible again.</p>
+<p><img loading="lazy" src="busy-target-demo.png" alt="W4ABC is busy and AutoCQ calls W5ABC"></p>
 <p><strong>«Исключения DXCC»</strong> selects entities to skip. Exclusions apply to priorities, the manual queue and monitoring. Check this list if an otherwise matching station is not called.</p>
-<h3 id="target-profiles">Priority and monitoring profiles</h3>
+<h3>Priority and monitoring profiles</h3>
 <p>Stop automatic operation. <strong>«Приоритетные DXCC»</strong> (DXCC priorities) and <strong>«Цели мониторинга»</strong> (Monitoring targets) have separate profiles. You can name both sets “40 m evening” and switch them independently. Select the radio band yourself.</p>
 <p>In <strong>«Приоритетные DXCC»</strong>, check the entities, type a name in the top field and click <strong>«Сохранить профиль»</strong> (Save profile). This saves all checked entities, including those hidden by the search filter. To create another set, change the selection and enter a different name.</p>
 <p><img loading="lazy" src="priority-profiles.png" alt="A South America priority profile with Brazil and Chile selected"></p>

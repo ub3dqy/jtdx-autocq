@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.75 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.76 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -99,7 +99,12 @@ The label on the left shows the **next action**. The text on the right shows the
 
 ![Tuning detected after OFF](docs/ic7300-meters-retuned.png)
 
-**External LDG AT-200ProII.** Check the Bypass LED on the LDG. The IC-7300 reports its own ON, OFF or tuning state through CI-V. It cannot confirm the position of the external relays. In fully automatic mode the LDG can start tuning when RF arrives and SWR exceeds the threshold. In bypass the LDG switches to semi-automatic mode. See the [LDG manual, pages 10 and 13](https://irp.cdn-website.com/4d6cc687/files/uploaded/AT-200ProII_Manual_Rev_D_24.pdf#page=13). Avoid using a high-SWR transmission to check bypass.
+**External LDG AT-200ProII.** To tune on request, check both settings while receiving.
+
+1. On the LDG, hold **FUNC** and tap **C DN (AUTO)**. The outer LEDs indicate **Semi**, the two middle LEDs in each row indicate **Auto**. To switch modes, press and release **FUNC**, then tap **C DN**. In Semi, high SWR alone will not trigger tuning during transmission. Leaving bypass does not automatically restore Auto. [LDG manual, pages 10, 13 and 16](https://irp.cdn-website.com/4d6cc687/files/uploaded/AT-200ProII_Manual_Rev_D_24.pdf#page=10)
+2. On the IC-7300, set **MENU → SET → Function → Tuner → PTT Start** to **OFF** to prevent PTT from starting a tuning cycle after a frequency change. [IC-7300 manual, sections 11 and 12](https://www.icomjapan.com/support/manual/2271/)
+
+The **Bypass** LED lights when the LDG inserts no inductance or capacitance. To tune from bypass, click **«TUNER · Настроить»** once. Skip the separate «Выйти из BYPASS» (Exit bypass) step, which can itself start a tuning transmission. Stop automation, switch off the amplifier and check that the frequency is clear. Avoid testing bypass by transmitting into a known high SWR.
 
 ### IC-7300 transmit protection
 
@@ -282,7 +287,7 @@ Say you send RR73 and the other station sends its report again. AutoCQ sends ano
 
 A final 73, RR73 or RRR completes the exchange and the session continues. If another report arrives after the last retry, AutoCQ sends another sign-off and starts counting again.
 
-A report your contact sends to another station leaves your RR73 retry in place. If JTDX still sends an ordinary report, AutoCQ listens through the reply period and continues the session within your retry limit.
+Once you have sent RR73 or 73, a report to someone else leaves your pending retry and counter in place. AutoCQ waits for the remaining decodes in that period. If there is no reply to you, it repeats the sign-off within your limit. This applies to FT8 and FT4 in both normal operation and monitoring. A manual Halt Tx still stops transmission.
 
 ![DL1AAA sends another report and the unanswered retry count returns to zero](docs/signoff-retry-demo.png)
 
@@ -309,6 +314,10 @@ In **«Станции из левого окна JTDX»** (Stations from the JTD
 **«Приоритетные DXCC»** selects preferred entities. Before its own CQ, AutoCQ can call an eligible priority station from the left pane. **«Вызывать приоритетные DXCC после 73, RRR или RR73»** also allows selecting a station after one of those messages.
 
 The **sender** is selected. In “AA1AA JA1BBB 73”, JA1BBB sent the sign-off and becomes the candidate. The message must be fresh and available through JTDX's display filter.
+
+Suppose W4ABC sends “W7ABC W4ABC RR73” and “W9XYZ W4ABC -12” in the same period. W4ABC is already working the next station. AutoCQ skips W4ABC in priority selection and monitoring, even if only RR73 appears in the left pane and the report is available in ALL.TXT. A fresh CQ or sign-off in a later period makes W4ABC eligible again.
+
+![W4ABC is busy and AutoCQ calls W5ABC](docs/busy-target-demo.png)
 
 **«Исключения DXCC»** selects entities to skip. Exclusions apply to priorities, the manual queue and monitoring. Check this list if an otherwise matching station is not called.
 

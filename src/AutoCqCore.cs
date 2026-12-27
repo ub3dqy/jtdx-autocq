@@ -120,7 +120,7 @@ namespace JtdxAutoCq
                 bool holdRetry = managedSession && !listenAfter73 && holdRetryForCall != null;
                 string call = null;
                 if (radio != null && (radio.Mode == "FT8" || radio.Mode == "FT4")
-                    && (holdRetry || (flags & 4) != 0 && (repeatMessage == 4 || repeatMessage == 5)))
+                    && (holdRetry || (flags & 8) != 0 && (repeatMessage == 4 || repeatMessage == 5)))
                     call = Callsign.Parse(holdRetry ? holdRetryForCall : radio.DxCall);
                 bool scoped = call != null && call.Length <= 24;
                 if (holdRetry && scoped) flags |= 16;
@@ -240,6 +240,21 @@ namespace JtdxAutoCq
                 return sentTerminalAcknowledgement ? 4 : 5;
             }
         }
+        // While decoding the reply, identify the sign-off that is already on
+        // air. This scoped listen packet does NOT grant permission to repeat.
+        // Only FinishTerminal can grant that permission after the whole slot.
+        internal int ScopedTerminalMessage
+        {
+            get
+            {
+                if (RepeatFinal73) return TerminalRepeatMessage;
+                if (!Armed || !Awaiting73 || !CanRepeatTerminal || pending || commandOutstanding
+                    || terminalHaltRequested || cqHaltExpected || unexplainedStop.HasValue
+                    || missedTerminalRepeats >= MaxConsecutiveMissedTerminalRepeats
+                    || (silentTerminalAttempts >= sessionWaitPeriods && !terminalReportReceived)) return 0;
+                return sentTerminalAcknowledgement ? 4 : 5;
+            }
+        }
         public bool HoldNativeSelection
         {
             get
@@ -316,6 +331,7 @@ namespace JtdxAutoCq
         static readonly Regex DxClearedAtRetryLimit = new Regex(@"\bDX Call (\S+) cleared, (?:RCQ/SCALL/SREPORT|RCALL/SREPORT|RREPORT/SRREPORT) count reached\s*$",
             RegexOptions.CultureInvariant);
         static readonly Regex Report = new Regex(@"^R?[+-]\d{2}$", RegexOptions.CultureInvariant);
+        internal static bool IsReport(string payload) { return Report.IsMatch(payload); }
         static readonly Regex Grid = new Regex(@"^[A-R]{2}\d{2}(?:[A-X]{2})?$", RegexOptions.CultureInvariant);
         public bool Pending { get { return pending; } }
 
@@ -1374,7 +1390,11 @@ namespace JtdxAutoCq
                 ReleaseBusyCaller(sender, heard);
                 return;
             }
-            if (!Report.IsMatch(words[2]) || sender == waitingCall) return;
+            if (!Report.IsMatch(words[2])) return;
+            // ALL.TXT also contains reports suppressed by the visible-window
+            // filter. Fold them in before selecting a CQ or a sign-off.
+            Cqs.OtherReport(sender, heard, mode == "~" ? "FT8" : "FT4");
+            if (sender == waitingCall) return;
             if (Waiting.MarkBusy(sender, Status, heard))
                 Notice(sender + " отвечает " + recipient + ". Оставляю в очереди, попробую позже.");
             if (sender == attemptCall && lastInitialSlot >= 0 && SlotNumber(heard) == lastInitialSlot + 1)
@@ -1393,7 +1413,7 @@ namespace JtdxAutoCq
             if (w.Length < 2 || Status == null) return;
             if (CleanCall(w[0]) != CleanCall(Status.DeCall))
             {
-                if (radioTime.HasValue && mode != null && (attemptCall != null || Waiting.Rows.Count != 0))
+                if (radioTime.HasValue && mode != null)
                     ObserveOtherTraffic(w, radioTime.Value, now, mode);
                 return;
             }

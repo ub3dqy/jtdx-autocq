@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace JtdxAutoCq
 {
@@ -12,6 +13,66 @@ namespace JtdxAutoCq
         readonly object gate=new object();
         long since=-1;
         internal volatile bool Retired;
+        // Only the periodic meter reads share this STA. Recovery, stop and
+        // control requests must never queue behind a hung meter operation.
+        readonly object meterGate = new object();
+        Thread meterThread;
+        Action nextRead;
+
+        internal bool TryPollMeters(Action read)
+        {
+            lock (meterGate)
+            {
+                if (Retired || nextRead != null) return false;
+                nextRead = read;
+                if (meterThread == null)
+                {
+                    meterThread = new Thread(PollMeters) { IsBackground = true, Name = "IC-7300 meters" };
+                    meterThread.SetApartmentState(ApartmentState.STA);
+                    meterThread.Start();
+                }
+                else Monitor.Pulse(meterGate);
+                return true;
+            }
+        }
+
+        void PollMeters()
+        {
+            try
+            {
+                for (;;)
+                {
+                    Action read;
+                    lock (meterGate)
+                    {
+                        if (!Retired && nextRead == null) Monitor.Wait(meterGate, 15000);
+                        if (Retired || nextRead == null)
+                        {
+                            meterThread = null;
+                            return;
+                        }
+                        read = nextRead;
+                        nextRead = null;
+                    }
+                    // Enter()/Dispose() and the COM event subscription still
+                    // belong to one sample. Never hold meterGate while polling.
+                    read();
+                    read = null;
+                }
+            }
+            finally { Application.ExitThread(); }
+        }
+
+        internal void Retire()
+        {
+            lock (meterGate)
+            {
+                Retired = true;
+                nextRead = null;
+                Monitor.Pulse(meterGate);
+            }
+        }
+
         internal bool Active { get { return Interlocked.Read(ref since)>=0; } }
         internal bool TimedOut(long now)
         {

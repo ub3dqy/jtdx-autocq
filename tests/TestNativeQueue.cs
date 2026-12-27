@@ -617,13 +617,17 @@ static class TestNativeQueue
             TestRepeatLogging(image, dllDirectory);
             TestSentReportLogging(image, dllDirectory);
             TestHistoryUpdates(image, dllDirectory);
-            foreach (int index in new[] { 43, 45, 49, 50 })
+            foreach (int index in new[] { 43, 45, 49, 50, 51 })
             {
                 int historyEntry = Marshal.ReadInt32(image, 0x2d17000 + index * 4);
                 unwind = RtlLookupFunctionEntry(pc + (uint)historyEntry, out imageBase, IntPtr.Zero);
                 Check(unwind != IntPtr.Zero && imageBase == unchecked((ulong)image.ToInt64()),
-                    "Windows recognizes the history and CAT handlers' unwind tables");
+                    "Windows recognizes the history, CAT and sign-off handlers' unwind tables");
             }
+            int busyEntry = Marshal.ReadInt32(image, 0x2d17000 + 51 * 4);
+            Check(Marshal.ReadByte(image, 0x0cc2bb) == 0xe9
+                && 0x0cc2c0 + Marshal.ReadInt32(image, 0x0cc2bc) == 0x2d17000 + busyEntry,
+                "Only the third-party busy decision is redirected in readFromStdout");
             int textEntry = Marshal.ReadInt32(image, 0x2d17000 + 48 * 4);
             Check(Marshal.ReadByte(image, 0x10eb2b) == 0xe9
                 && 0x10eb30 + Marshal.ReadInt32(image, 0x10eb2c) == 0x2d17000 + textEntry,
@@ -918,6 +922,11 @@ static class TestNativeQueue
             WriteJump(image, textFixture + frame.Length, codeRva + BitConverter.ToInt32(code, 48 * 4));
             WriteCode(image, 0x10eb38, Decision(1)); // Tx1–Tx8 text table
             WriteCode(image, 0x112c90, Decision(2)); // original default case
+            const int busyFixture = textFixture + 0x40;
+            WriteCode(image, busyFixture, frame);
+            WriteJump(image, busyFixture + frame.Length, codeRva + BitConverter.ToInt32(code, 51 * 4));
+            WriteCode(image, 0x0cc2c2, Decision(0)); // original busy halt
+            WriteCode(image, 0x0cb3ab, Decision(1)); // continue decoding
 
             for (int n = 0; n < 7; n++)
             {
@@ -954,7 +963,7 @@ static class TestNativeQueue
             IntPtr kernel = LoadLibraryEx(Path.Combine(Environment.SystemDirectory, "kernel32.dll"), IntPtr.Zero, 0);
             Marshal.WriteIntPtr(image, stateRva + 8, Find(kernel, "GetTickCount64"));
             uint prior;
-            foreach (int page in new[] { codeRva, codeRva + 0x1000, guiFixture, 0x10d000, 0x10e000, 0x0ab000, 0x0a8000, 0x0a9000, 0x0aa000 })
+            foreach (int page in new[] { codeRva, codeRva + 0x1000, guiFixture, 0x10d000, 0x10e000, 0x0ab000, 0x0a8000, 0x0a9000, 0x0aa000, 0x0cc000, 0x0cb000 })
                 if (!VirtualProtect(IntPtr.Add(image, page), (UIntPtr)4096, 0x20, out prior))
                     throw new Exception("Cannot protect the sequencing fixture");
             NativeDecision ptt = Function<NativeDecision>(IntPtr.Add(image, guiFixture));
@@ -1020,6 +1029,7 @@ static class TestNativeQueue
 
             NativeDecision chooseStage = Function<NativeDecision>(IntPtr.Add(image, choiceFixture));
             NativeDecision chooseText = Function<NativeDecision>(IntPtr.Add(image, textFixture));
+            NativeDecision keepListening = Function<NativeDecision>(IntPtr.Add(image, busyFixture));
             var radio = new JtdxAutoCq.RadioStatus { DxCall = "DL1AAA", Mode = "FT8", Frequency = 3573000 };
             var nativeCall = radio.DxCall.ToCharArray();
             Marshal.WriteInt64(dx, 16, 24);
@@ -1040,11 +1050,44 @@ static class TestNativeQueue
             {
                 radio.Mode = digitalMode;
                 Marshal.WriteInt16(mode, 28, digitalMode[2]);
+                Send(control, listening);
+                Check(keepListening(mainWindow) == 0, "Unscoped listening preserves native busy halt");
+                foreach (int stage in new[] { 4, 5 })
+                {
+                    var waiting = JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 2, true, true, true, false, stage, radio);
+                    Send(control, waiting);
+                    Check(keepListening(mainWindow) == 1 && ptt(mainWindow) == 0 && bothSelect(2, 2),
+                        digitalMode + " busy decode preserves the sign-off window without enabling TX or changing text");
+                    foreach (int offset in new[] { 0x68b, 0x2e44, 0x2e45, 0x2e47, 0x5f8 })
+                    {
+                        Marshal.WriteByte(mainWindow, offset, 1);
+                        Check(keepListening(mainWindow) == 0, "DXpedition, TX, Tune and watchdog preserve native halt");
+                        Marshal.WriteByte(mainWindow, offset, 0);
+                    }
+                    Marshal.WriteInt16(dx, 24, 'X');
+                    Check(keepListening(mainWindow) == 0, "A new DX keeps native busy handling");
+                    Marshal.WriteInt16(dx, 24, nativeCall[0]);
+                    Marshal.WriteInt64(mainWindow, 0x340, (long)radio.Frequency + 1);
+                    Check(keepListening(mainWindow) == 0, "A dial change invalidates sign-off scope");
+                    Marshal.WriteInt64(mainWindow, 0x340, (long)radio.Frequency);
+                    Marshal.WriteInt16(mode, 28, digitalMode == "FT8" ? '4' : '8');
+                    Check(keepListening(mainWindow) == 0, "A mode change invalidates sign-off scope");
+                    Marshal.WriteInt16(mode, 28, digitalMode[2]);
+                    Send(control, request(stage));
+                    Check(keepListening(mainWindow) == 1 && ptt(mainWindow) == 1 && bothSelect(2, stage),
+                        digitalMode + " only the scoped repeat command allows the terminal message");
+                    Marshal.WriteInt64(image, stateRva, 0);
+                    Check(keepListening(mainWindow) == 0, "An expired session keeps native busy handling");
+                    Send(control, waiting);
+                    Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 2, false));
+                    Check(keepListening(mainWindow) == 0, "STOP clears the listening scope");
+                }
                 byte[] retryHold = JtdxAutoCq.QtPacket.HoldNativeSelection(
                     "JTDX", 2, true, true, radio: radio, holdRetryForCall: radio.DxCall);
                 Marshal.WriteInt32(mainWindow, 0x4f4, 2);
                 Check(ptt(mainWindow) == 1, "An ordinary " + digitalMode + " report can key TX");
                 Send(control, retryHold);
+                Check(keepListening(mainWindow) == 0, "Initial reports still stop when the DX replies elsewhere");
                 Check(ptt(mainWindow) == 0 && bothSelect(2, 2),
                     "An unanswered " + digitalMode + " retry cannot key TX with the decoder idle");
                 Marshal.WriteInt16(dx, 24, 'F');

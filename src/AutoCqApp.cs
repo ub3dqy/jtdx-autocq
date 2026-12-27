@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.75.0")]
-[assembly: AssemblyFileVersion("0.9.75.0")]
+[assembly: AssemblyVersion("0.9.76.0")]
+[assembly: AssemblyFileVersion("0.9.76.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.75";
+        const string ModuleVersion = "0.9.76";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -381,7 +381,11 @@ namespace JtdxAutoCq
             Controls.AddRange(new Control[] { open, start, pauseAfterQso, stop });
             lists.SetBounds(26, 413, 908, 149); lists.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             TabPage waitTab=new TabPage("Очередь станций"),cqTab=new TabPage("Станции из левого окна JTDX");
-            lists.TabPages.Add(waitTab);lists.TabPages.Add(cqTab);lists.TabPages.Add(timeoutTab);Controls.Add(lists);lists.SelectedIndexChanged+=delegate{UpdateEditors();};
+            lists.TabPages.Add(waitTab);lists.TabPages.Add(cqTab);lists.TabPages.Add(timeoutTab);Controls.Add(lists);
+            lists.SelectedIndexChanged+=delegate {
+                if (lists.SelectedTab==cqTab) RefreshCqs();
+                UpdateEditors();
+            };
             lists.SelectedIndex = 0;
             timeoutView.Dock=DockStyle.Fill;timeoutView.View=View.Details;timeoutView.FullRowSelect=true;timeoutView.GridLines=true;
             timeoutView.Columns.Add("Позывной",145);timeoutView.Columns.Add("Осталось",140);timeoutView.Columns.Add("Повтор после",175);timeoutView.Columns.Add("Причина",418);
@@ -1044,7 +1048,7 @@ namespace JtdxAutoCq
             bool active = engine.Armed;
             bool listen = engine.ListenAfterFinal73;
             bool repeat = engine.RepeatFinal73;
-            int repeatMessage = engine.TerminalRepeatMessage;
+            int repeatMessage = engine.ScopedTerminalMessage;
             string repeatCall = repeatMessage == 0 ? null : engine.WaitingCall;
             string retryCall = engine.HoldRetryForCall;
             if (hold == selectionHeld && active == managedSession && listen == listenAfter73 && repeat == repeatFinal73
@@ -1236,7 +1240,7 @@ namespace JtdxAutoCq
             }
             else{sessionInfo.Text="AutoCQ выключен";sessionInfo.ForeColor=counts.ForeColor;}
             if (queueUiDirty) RefreshQueue();
-            if(cqUiDirty || DateTime.UtcNow>=nextCqRefresh)RefreshCqs();
+            if(lists.SelectedIndex==1 && (cqUiDirty || DateTime.UtcNow>=nextCqRefresh))RefreshCqs();
             if(DateTime.UtcNow>=nextTimeoutRefresh)RefreshMonitorTimeouts();
         }
         void Log(string message)
@@ -1272,6 +1276,7 @@ namespace JtdxAutoCq
                     x.WriteStartElement("AutoCQ");
                     x.WriteElementString("Version", ModuleVersion + ".0");
                     x.WriteElementString("UpdatedUtc", DateTime.UtcNow.ToString("O"));
+                    x.WriteElementString("ManagedBytes", GC.GetTotalMemory(false).ToString(CultureInfo.InvariantCulture));
                     x.WriteElementString("Connected", (client != null && (DateTime.UtcNow - lastSeen).TotalSeconds < 35).ToString());
                     x.WriteElementString("JtdxVersion", clientVersion ?? "");
                     x.WriteElementString("JtdxCat", cat == null ? "unused" : CatNative ? "online" : "waiting");
@@ -1411,6 +1416,7 @@ namespace JtdxAutoCq
                 tray.ShowBalloonTip(5000, "Автомат остановлен", "Модуль поддерживает подключение журнала и закроется после закрытия JTDX.", ToolTipIcon.Info);
                 return;
             }
+            channel.Retire();
             if (!demo) { settings.Restore(); bridge.Dispose(); }
             timer.Stop(); tray.Dispose(); updatesTip.Dispose();
         }

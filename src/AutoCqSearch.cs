@@ -24,6 +24,10 @@ namespace JtdxAutoCq
         readonly Dictionary<string,SignoffReplay> signoffReplays = new Dictionary<string,SignoffReplay>();
         sealed class HeardLocator { public string Grid; public DateTime HeardUtc; }
         readonly Dictionary<string, HeardLocator> locators = new Dictionary<string, HeardLocator>();
+        // JTDX can split a multi-station decode into a sign-off and a report,
+        // then replay just the sign-off. Remember the report even if the
+        // sender has no row yet. Replaying a window must not erase it.
+        readonly Dictionary<string, long> foreignReports = new Dictionary<string, long>();
         string context;
         public Action Changed = delegate { };
         public ReadOnlyCollection<CqStation> Rows { get { return rows.AsReadOnly(); } }
@@ -31,7 +35,31 @@ namespace JtdxAutoCq
         {
             string next = status.Frequency + "/" + status.Mode + "/" + Callsign.Clean(status.DeCall);
             if (next == context) return;
-            rows.Clear(); worked.Clear(); signoffReplays.Clear(); locators.Clear(); context = next; Changed();
+            rows.Clear(); worked.Clear(); signoffReplays.Clear(); locators.Clear(); foreignReports.Clear(); context = next; Changed();
+        }
+        static long Slot(DateTime time, string mode)
+        {
+            long duration = TimeSpan.TicksPerMillisecond * (mode == "FT4" ? 7500 : 15000);
+            return (time.Ticks + TimeSpan.TicksPerMillisecond * 500) / duration;
+        }
+        internal void OtherReport(string sender, DateTime time, string mode)
+        {
+            long slot = Slot(time, mode), previous;
+            if (foreignReports.TryGetValue(sender, out previous) && previous >= slot) return;
+            foreignReports[sender] = slot;
+            if (foreignReports.Count > 512)
+                foreignReports.Remove(foreignReports.OrderBy(pair => pair.Value).First().Key);
+            var row = Find(sender);
+            if (row == null || Slot(row.LastActivityUtc, mode) > slot) return;
+            row.Busy = true;
+            row.Activity = CallerQueue.Busy;
+            if (time > row.LastActivityUtc) row.LastActivityUtc = time;
+            Changed();
+        }
+        bool ReportBlocks(string call, DateTime time, string mode)
+        {
+            long report;
+            return foreignReports.TryGetValue(call, out report) && report >= Slot(time, mode);
         }
         public void Invalidate()
         { foreach(CqStation row in rows)row.Available=false; locators.Clear(); Changed(); }
@@ -85,6 +113,9 @@ namespace JtdxAutoCq
                 && (words[0] == "<...>" || Callsign.Parse(recipient) != null);
             string signoff = !generalCall && thirdParty && words.Length == 3
                 && (words[2] == "73" || words[2] == "RRR" || words[2] == "RR73") ? words[2] : null;
+            if (!generalCall && thirdParty && !decode.LowConfidence && words.Length == 3
+                && AutoCqEngine.IsReport(words[2]))
+                OtherReport(call, time, status.Mode);
             if(signoff!=null)
             {
                 signoffReplays[replayKey]=new SignoffReplay{Decode=decode.Copy(),HeardUtc=time};
@@ -121,8 +152,8 @@ namespace JtdxAutoCq
                 row.Decode = decode.Copy();
                 row.HeardUtc = row.LastActivityUtc = time;
                 row.Signoff = signoff;
-                row.Busy = false;
-                row.Activity = null;
+                row.Busy = ReportBlocks(call, time, status.Mode);
+                row.Activity = row.Busy ? CallerQueue.Busy : null;
             }
             if (rows.Count > 200) rows.Remove(rows.OrderBy(r => r.HeardUtc).First());
             Changed();
@@ -151,7 +182,10 @@ namespace JtdxAutoCq
         }
 
         public CqStation Find(string call)
-        {return rows.FirstOrDefault(r=>r.Call==Callsign.Clean(call));}
+        {
+            string key = Callsign.Clean(call);
+            return rows.FirstOrDefault(r => r.Call == key);
+        }
 
         internal string LocatorFor(string call, DateTime now)
         {
