@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.76.0")]
-[assembly: AssemblyFileVersion("0.9.76.0")]
+[assembly: AssemblyVersion("0.9.77.0")]
+[assembly: AssemblyFileVersion("0.9.77.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.76";
+        const string ModuleVersion = "0.9.77";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -241,6 +241,8 @@ namespace JtdxAutoCq
         bool closeWhenDone, hadProcess;
         string lastNotice = "";
         DateTime nextDiagnosticWrite;
+        int observedGen2 = GC.CollectionCount(2);
+        long firstSampleAfterGen2;
         OperatorStateStore operatorStore;
         DxccCountries dxcc;
         bool queueDirty, queueUiDirty = true, refreshingQueue, jtdxPresent, demoSeeded;
@@ -1276,7 +1278,19 @@ namespace JtdxAutoCq
                     x.WriteStartElement("AutoCQ");
                     x.WriteElementString("Version", ModuleVersion + ".0");
                     x.WriteElementString("UpdatedUtc", DateTime.UtcNow.ToString("O"));
-                    x.WriteElementString("ManagedBytes", GC.GetTotalMemory(false).ToString(CultureInfo.InvariantCulture));
+                    // Keep the first regular sample after a full collection. Never force
+                    // the CLR to collect on the radio timer to get a diagnostic reading.
+                    int gen2 = GC.CollectionCount(2);
+                    long bytes = GC.GetTotalMemory(false);
+                    if (gen2 != observedGen2)
+                    {
+                        observedGen2 = gen2;
+                        firstSampleAfterGen2 = bytes;
+                    }
+                    x.WriteElementString("ManagedBytes", bytes.ToString(CultureInfo.InvariantCulture));
+                    x.WriteElementString("Gen2Collections", gen2.ToString(CultureInfo.InvariantCulture));
+                    if (firstSampleAfterGen2 != 0)
+                        x.WriteElementString("ManagedBytesAfterGen2", firstSampleAfterGen2.ToString(CultureInfo.InvariantCulture));
                     x.WriteElementString("Connected", (client != null && (DateTime.UtcNow - lastSeen).TotalSeconds < 35).ToString());
                     x.WriteElementString("JtdxVersion", clientVersion ?? "");
                     x.WriteElementString("JtdxCat", cat == null ? "unused" : CatNative ? "online" : "waiting");

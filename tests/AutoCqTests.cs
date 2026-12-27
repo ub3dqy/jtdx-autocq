@@ -2437,7 +2437,7 @@ class AutoCqTests
                     Assert(engine.Armed && engine.SilentTerminalRepeats == 1 && engine.TerminalRepeatMessage == 0,
                         "The retry was not counted or the authorization outlived the frame");
                 });
-                Run("A substituted report leaves time for a final reply and the session continues", () => {
+                Run("A substituted report leaves a full reply window and does not spend a silent RR73 repeat", () => {
                     foreach (int replaced in new[] { 1, 2 })
                     foreach (bool acknowledged in new[] { false, true })
                     {
@@ -2460,6 +2460,7 @@ class AutoCqTests
 
                             // Exercise recovery even if JTDX selects the wrong message.
                             engine.OnLine(Tx(tx, "W1AW", attempt == replaced ? "-10" : "RR73"), tx);
+                            Assert(!engine.RepeatFinal73, "The authorization survived the actual TX");
                             engine.Tick(tx.AddSeconds(15.1), true);
                             Assert(engine.Armed && engine.Awaiting73 && !engine.RepeatFinal73 && commands.Count == 0,
                                 "The changed TX stopped the session or interrupted reception");
@@ -2471,6 +2472,16 @@ class AutoCqTests
                             engine.OnLine(Rx(At.AddSeconds(75), "W1AW", "73"), finalReplyEnd.AddMilliseconds(-50));
                         engine.OnLine(DecodeFinished(finalReplyEnd), finalReplyEnd);
                         engine.Tick(finalReplyEnd, true);
+                        if (!acknowledged)
+                        {
+                            Assert(commands.Count == 0 && engine.TerminalRepeatMessage == 4,
+                                "A report to the peer consumed one of the two RR73 repeats");
+                            engine.OnLine(Tx(At.AddSeconds(90), "W1AW", "RR73"), At.AddSeconds(90));
+                            Assert(engine.SilentTerminalRepeats == 2, "Both actual repeats must count");
+                            finalReplyEnd = At.AddSeconds(119.4);
+                            engine.OnLine(DecodeFinished(finalReplyEnd), finalReplyEnd);
+                            engine.Tick(finalReplyEnd, true);
+                        }
                         Assert(commands.SequenceEqual(new[] { "HALT" }), "The silent attempt limit did not end this exchange");
                         engine.OnLine("Halt Tx triggered at RX: UDP request", finalReplyEnd.AddMilliseconds(100));
                         engine.OnStatus(S(false, ""), finalReplyEnd.AddMilliseconds(100));
@@ -2480,11 +2491,32 @@ class AutoCqTests
                             "The station queue stopped or missed the late reply");
                     }
                 });
+                Run("A fresh addressed report still earns a sign-off when JTDX substitutes a report", () => {
+                    List<string> commands;
+                    AutoCqEngine engine = Active(out commands);
+                    engine.UseNativeSelection = true;
+                    engine.OnLine(Tx(At, "W1AW", "RR73"), At);
+                    engine.OnLine("QSO logged: W1AW", At.AddMilliseconds(50));
+                    engine.OnDecode(D(At.AddSeconds(15), "W1AW", "R-16"), At.AddSeconds(29));
+                    engine.Tick(At.AddSeconds(30), true);
+                    Assert(engine.TerminalRepeatMessage == 4, "No response requested after the new report");
+                    string wrong = Tx(At.AddSeconds(30), "W1AW", "-08");
+                    engine.OnLine(wrong, At.AddSeconds(30));
+                    engine.OnLine(wrong, At.AddSeconds(30.1));
+                    engine.Tick(At.AddSeconds(60), true);
+                    Assert(engine.TerminalRepeatMessage == 4 && commands.Count == 0, "One substitution counted twice");
+                    engine.OnLine(Tx(At.AddSeconds(60), "W1AW", "RR73"), At.AddSeconds(60));
+                    Assert(engine.SilentTerminalRepeats == 0, "The reply to a new report used a silent retry");
+                    engine.OnDecode(D(At.AddSeconds(75), "W1AW", "73"), At.AddSeconds(89));
+                    engine.Tick(At.AddSeconds(90), true);
+                    Assert(engine.Armed && engine.ConfirmedCount == 1 && commands.SequenceEqual(new[] { "HALT" }),
+                        "A valid final was ignored after the replacement");
+                });
                 Run("An untransmitted sign-off repeat does not stop CQ or monitoring", () => {
                     foreach (string operation in new[] { "CQ", "monitoring", "awards", "expeditions" })
                     foreach (string mode in new[] { "FT4", "FT8" })
                     foreach (string signoff in new[] { "RR73", "73" })
-                    foreach (string outcome in new[] { "repeat", "final", "missing", "manual stop" })
+                    foreach (string outcome in new[] { "repeat", "final", "missing", "substituted", "manual stop" })
                     {
                         const string peer = "R3PAA";
                         bool monitoring = operation != "CQ", reverse = signoff == "73";
@@ -2538,6 +2570,8 @@ class AutoCqTests
                         {
                             engine.Tick(missed.AddMilliseconds(150), true);
                             Assert(engine.TerminalRepeatMessage == (reverse ? 5 : 4), "The first repeat was not authorized");
+                            if (outcome == "substituted")
+                                engine.OnLine(Tx(missed, peer, "-09").Replace("FT8:", mode + ":"), missed);
                         }
                         engine.Tick(missed.AddSeconds(slot).AddMilliseconds(400), true);
                         Assert(engine.Armed && !engine.RepeatFinal73 && commands.Count == 0 && engine.SilentTerminalRepeats == 0,
@@ -2575,6 +2609,8 @@ class AutoCqTests
                             }
                             else
                             {
+                                if (outcome == "substituted")
+                                    engine.OnLine(Tx(boundary, peer, "-08").Replace("FT8:", mode + ":"), boundary);
                                 engine.Tick(boundary.AddSeconds(slot).AddMilliseconds(400), true);
                                 Assert(engine.Armed && !engine.RepeatFinal73 && commands.Count == 0,
                                     "Two missed transmissions did not leave time for the final receive window");
@@ -2585,7 +2621,7 @@ class AutoCqTests
                         DateTime receive = boundary.AddSeconds(-slot);
                         var caller = D(receive, "DL2ZZB", "FN31"); caller.Mode = marker;
                         engine.OnDecode(caller, boundary.AddMilliseconds(-900));
-                        if (outcome != "missing")
+                        if (outcome != "missing" && outcome != "substituted")
                         {
                             var final = D(receive, peer, "73"); final.Mode = marker;
                             engine.OnDecode(final, boundary.AddMilliseconds(-800));
@@ -2600,7 +2636,7 @@ class AutoCqTests
                         RadioStatus idle = S(false, ""); idle.Mode = mode; idle.TxFirst = false;
                         engine.OnStatus(idle, halted); engine.Tick(halted, true);
                         Assert(engine.Armed && commands.SequenceEqual(new[] { "HALT", caller.Message })
-                            && engine.LoggedCount == 1 && engine.Missing73Count == (!reverse && outcome == "missing" ? 1 : 0),
+                            && engine.LoggedCount == 1 && engine.Missing73Count == (!reverse && (outcome == "missing" || outcome == "substituted") ? 1 : 0),
                             "The session dropped the next caller, or assigned the wrong QSO outcome");
                     }
                 });
@@ -2666,6 +2702,8 @@ class AutoCqTests
                     foreach (string acknowledgement in new[] { "RRR", "RR73", "73" })
                     {
                         var engine = new AutoCqEngine { UseNativeSelection = true };
+                        var notices = new List<string>();
+                        engine.Notice = notices.Add;
                         var commands = new List<string>();
                         engine.RequestCallerReply = decode => commands.Add(decode.Message);
                         engine.RequestHalt = () => commands.Add("HALT");
@@ -2679,6 +2717,9 @@ class AutoCqTests
                         engine.OnLine(Tx(At.AddSeconds(30), "W1AW", "R-17"), At.AddSeconds(30));
                         engine.OnDecode(D(At.AddSeconds(45), "W1AW", acknowledgement), At.AddSeconds(59));
                         engine.OnLine(Tx(At.AddSeconds(60), "W1AW", "73"), At.AddSeconds(60));
+                        if (acknowledgement != "73")
+                            Assert(notices.Any(x => x.Contains("W1AW передал " + acknowledgement + ".")),
+                                "The notice must preserve the received " + acknowledgement);
                         engine.Tick(At.AddSeconds(75), true);
                         Assert(engine.Waiting.Find("W1AW") != null && commands.SequenceEqual(new[] { oldReport.Message }),
                             "The exchange finished before the final RX period");
@@ -2837,6 +2878,59 @@ class AutoCqTests
                     e.OnDecode(visible, At);
                     e.Tick(At.AddSeconds(1), true);
                     Assert(commands.SequenceEqual(new[] { "REPLY EA2ABC" }), "The priority call did not precede own CQ or bypassed the left-window filter");
+                });
+                Run("Starting midway through FT8 or FT4 never spends a call on an incomplete first slot", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (bool first in new[] { false, true })
+                    foreach (string action in new[] { "CQ", "priority", "opposite", "incoming", "monitor", "stop" })
+                    {
+                        double seconds = mode == "FT4" ? 7.5 : 15;
+                        DateTime slot = At.AddSeconds(first ? 0 : seconds);
+                        DateTime start = slot.AddSeconds(mode == "FT4" ? 2.3 : 4.63);
+                        var engine = new AutoCqEngine { UseNativeSelection = true };
+                        var commands = new List<string>();
+                        var notices = new List<string>();
+                        engine.Notice = notices.Add;
+                        engine.RequestCq = () => commands.Add("CQ");
+                        engine.RequestReply = d => commands.Add("REPLY " + d.Message.Split(' ')[1]);
+                        engine.RequestCallerReply = d => commands.Add("CALLER " + d.Message.Split(' ')[1]);
+                        engine.Options.PriorityDxcc = new[] { "EA" };
+                        engine.IsPriorityCall = c => c.StartsWith("EA");
+                        engine.Options.MonitorEnabled = action == "monitor";
+                        engine.Options.MonitorCalls = new[] { "EA2ABC" };
+                        var state = S(false, ""); state.Mode = mode;
+                        state.TxFirst = action == "priority" || action == "opposite" ? !first : first;
+                        engine.OnStatus(state, start);
+                        engine.Start(start);
+                        if (action != "CQ" && action != "opposite")
+                        {
+                            var target = CqD(slot.AddSeconds(-seconds), "EA2ABC");
+                            target.Mode = mode == "FT4" ? ":" : "~";
+                            target.IsNew = false; // JTDX replay of a row visible in the left pane
+                            engine.OnDecode(target, start);
+                        }
+                        engine.Tick(start.AddSeconds(1), true);
+                        engine.Tick(start.AddSeconds(1.3), true);
+                        if (action == "opposite")
+                        {
+                            Assert(commands.SequenceEqual(new[] { "CQ" }), "The next TX phase was delayed unnecessarily");
+                            continue;
+                        }
+                        Assert(commands.Count == 0 && engine.ReplyCommands == 0 && engine.Resumes == 0
+                            && notices.Count(x => x.Contains("Период TX уже начался")) == 1,
+                            "An incomplete first slot was used or the notice repeated for " + action + " " + mode);
+                        if (action == "stop") engine.Stop("Stop", false);
+                        if (action == "incoming")
+                        {
+                            var caller = D(slot.AddSeconds(-seconds), "W1AW", "FN20");
+                            caller.Mode = mode == "FT4" ? ":" : "~";
+                            engine.OnDecode(caller, start.AddSeconds(1.5));
+                        }
+                        engine.Tick(slot.AddSeconds(seconds + 0.1), true);
+                        string expected = action == "incoming" ? "CALLER W1AW" : action == "CQ" ? "CQ" : "REPLY EA2ABC";
+                        Assert(action == "stop" ? commands.Count == 0 : commands.SequenceEqual(new[] { expected }),
+                            "Deferred selection did not honor fresh callers or Stop for " + action + " " + mode);
+                    }
                 });
                 Run("Priority scanning between own CQ frames preserves the ordinary CQ counter", () => {
                     List<string> commands;

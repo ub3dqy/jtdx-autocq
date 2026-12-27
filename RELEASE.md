@@ -1,19 +1,19 @@
-# AutoCQ 0.9.76
+# AutoCQ 0.9.77
 
 ## Русский
 
-- Если вы уже передали RR73 или 73, рапорт корреспондента другой станции больше не отменяет ожидающий повтор в JTDX. AutoCQ дослушает период и применит ваш лимит «Повторов 73 без ответа». Ручной «Стоп Tx» остаётся в силе.
-- При выборе следующей станции AutoCQ учитывает оба сообщения одного периода. Если станция прощается с одним оператором и уже даёт рапорт другому, модуль пропустит её до нового CQ или прощания. Правило работает в FT8 и FT4, в том числе в мониторинге и при выборе по приоритетным DXCC.
-- Приборы IC-7300 используют один рабочий поток для повторных опросов OmniRig. AutoCQ обновляет список станций из левого окна JTDX, когда открыта соответствующая вкладка. Поиск продолжается на всех вкладках.
-- В руководстве описана настройка LDG AT-200ProII и IC-7300 для согласования по команде. Кнопки BYPASS и TUNER работают как прежде.
+- В JTDX 2.2.160-32A-rc10 исправлена проверка частоты при повторе RR73 и 73. Если корреспондент передал рапорт другой станции или его не удалось декодировать, AutoCQ дослушает период и применит ваш лимит повторов. Ручной «Стоп Tx» по-прежнему останавливает передачу.
+- В число повторов входят только переданные завершающие сообщения. Если JTDX передал рапорт вместо повтора или пропустил передачу, AutoCQ даст корреспонденту время ответить. После двух таких сбоев подряд модуль дослушает ответ и продолжит работу по очереди.
+- Если включить автомат посреди своего периода TX, AutoCQ дождётся следующей возможности передать полный вызов. Перед выбором станции он ещё раз проверит входящие вызовы.
+- В журнале теперь видно, что именно прислал корреспондент перед вашим 73 — RRR или RR73.
 
 Для обновления остановите автомат и закройте JTDX. LogHX можно оставить открытым. Установите обновление через окно «Обновления», нажмите «1. Подготовить» и запустите JTDX обычным способом.
 
 ## English
 
-- After you send RR73 or 73, a report to someone else no longer cancels your pending retry in JTDX. AutoCQ listens through the reply period and observes your sign-off retry limit. A manual Halt Tx still takes precedence.
-- When selecting the next station, AutoCQ checks for two messages from the same sender in one period. If a station signs off with one operator and gives another a report, AutoCQ skips it until a new CQ or sign-off. This applies to FT8 and FT4, including monitoring and DXCC priorities.
-- The IC-7300 meters reuse one worker for repeated OmniRig polls. AutoCQ refreshes the JTDX station list when its tab is open. The search keeps running on every tab.
-- The guide explains how to set up the LDG AT-200ProII and IC-7300 to tune on request. The BYPASS and TUNER commands are unchanged.
+- Fixed the dial frequency check for RR73 and 73 retries in JTDX 2.2.160-32A-rc10. If the other station sends a report to someone else or its signal goes undecoded, AutoCQ listens through the reply period and observes your retry limit. A manual Halt Tx still stops transmission.
+- Only transmitted sign-offs count toward the retry limit. If JTDX sends a report in place of a retry or skips the transmission, AutoCQ allows time for a reply. After two consecutive misses it listens through the last reply window and moves on.
+- If you enable automation midway through your transmit period, AutoCQ waits for the next opportunity to send a complete call and checks for incoming calls again.
+- The log now distinguishes RRR from RR73 when you answer with 73.
 
 To update, stop automation and close JTDX. LogHX can stay open. Install the release through Updates, click «1. Подготовить» (Prepare) and start JTDX as usual.

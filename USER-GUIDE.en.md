@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.76 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.77 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -281,6 +281,8 @@ Click **«Продолжить»** (Resume) while JTDX is receiving. AutoCQ resu
 
 Set the call limit and sign-off retries before clicking Prepare, with JTDX closed.
 
+The first call may wait if you enable automation during your own transmit period. If more than 1.5 seconds of the period have elapsed in FT8 or 1 second in FT4, AutoCQ waits for the next opportunity to send a full message. Incoming calls retain priority while you wait.
+
 ### When the other station repeats its report
 
 Say you send RR73 and the other station sends its report again. AutoCQ sends another RR73. Each new report resets the retry counter. With the setting at 2, the first quiet receive period is followed by up to two extra retries, with a chance to reply after each.
@@ -288,6 +290,8 @@ Say you send RR73 and the other station sends its report again. AutoCQ sends ano
 A final 73, RR73 or RRR completes the exchange and the session continues. If another report arrives after the last retry, AutoCQ sends another sign-off and starts counting again.
 
 Once you have sent RR73 or 73, a report to someone else leaves your pending retry and counter in place. AutoCQ waits for the remaining decodes in that period. If there is no reply to you, it repeats the sign-off within your limit. This applies to FT8 and FT4 in both normal operation and monitoring. A manual Halt Tx still stops transmission.
+
+AutoCQ counts retries using the messages JTDX reports sending. If JTDX sends a report in place of RR73 or skips a transmission, the count stays the same. After two consecutive misses, AutoCQ listens through the last reply period before moving to the next station, calling CQ or returning to receive in monitoring mode.
 
 ![DL1AAA sends another report and the unanswered retry count returns to zero](docs/signoff-retry-demo.png)
 

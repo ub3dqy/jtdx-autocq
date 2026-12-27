@@ -5,8 +5,8 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 
 const expectedSha = '6b6718432edb55b3e3c8a5b884522bdc5ef5e466bf074e9dac09cc0b64ce399c';
-const expectedStubSha = '26de3751145ec7f448fb424e3c2d5181ac090bd6bc8faf73cb7d28d78e68b434';
-const expectedOutputSha = '8aff30e138d5b677107b45bacf3988f9a4ed7482f2f2ecc8d38ce8c336c9069b';
+const expectedStubSha = '7e90226d84342f4296d05b9fb68bf7290e0f8c97e8e7998c6483c016c874201e';
+const expectedOutputSha = '5c6a29e59dfbd507831dcdcbafc5b42594039ed2563d851acb42734fb440dab8';
 const [originalPath, stubPath, outputPath] = process.argv.slice(2);
 const sha = data => createHash('sha256').update(data).digest('hex');
 const align = (n, a) => Math.ceil(n / a) * a;
@@ -45,6 +45,7 @@ function raw(rva) {
 
 const hooks = [
     [0x0cc2bb, '488d153ec92801', 51, 0x0c7040],
+    [0x0aa69b, '488d15b6cb2a01', 52, 0x0a8770],
     [0x10d46c, '660fefc0660f2e8188040000', 49, 0x10d440],
     [0x0a058b, 'ff15d7fbb702', 50, 0x0a0530],
     [0x1eefbe, '488d5424404889f1e855edffff', 0, 0x1eef00],
@@ -81,7 +82,7 @@ const lastPacketType = raw(0x21e86a);
 assert(original[lastPacketType] === 51 && original.subarray(lastPacketType - 2, lastPacketType).toString('hex') === '83f8',
     'Unexpected network reader type limit.');
 const codeSize = 2 * sectionAlignment;
-const offsets = Array.from({ length: 52 }, (_, i) => stub.readUInt32LE(i * 4));
+const offsets = Array.from({ length: 53 }, (_, i) => stub.readUInt32LE(i * 4));
 assert(offsets[14] === stub.length && stub.length <= codeSize, 'Invalid stub map or code size.');
 for (const [rva, hex, index] of hooks) {
     assert(original.subarray(raw(rva), raw(rva) + hex.length / 2).toString('hex') === hex,

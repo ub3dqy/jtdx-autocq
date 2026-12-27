@@ -251,7 +251,7 @@ namespace JtdxAutoCq
                 if (!Armed || !Awaiting73 || !CanRepeatTerminal || pending || commandOutstanding
                     || terminalHaltRequested || cqHaltExpected || unexplainedStop.HasValue
                     || missedTerminalRepeats >= MaxConsecutiveMissedTerminalRepeats
-                    || (silentTerminalAttempts >= sessionWaitPeriods && !terminalReportReceived)) return 0;
+                    || (silentTerminalRepeats >= sessionWaitPeriods && !terminalReportReceived)) return 0;
                 return sentTerminalAcknowledgement ? 4 : 5;
             }
         }
@@ -277,11 +277,12 @@ namespace JtdxAutoCq
         public string HoldRetryForCall { get { return Armed && (InitialCallLimitReached || AnsweredElsewhere) ? attemptCall : null; } }
         ulong sessionFrequency;
         string sessionMode, loggedCall, lastContact;
-        bool sessionPeriod, pending, commandOutstanding, everEnabled;
+        bool sessionPeriod, pending, commandOutstanding, everEnabled, notifiedLateStart;
         static readonly TimeSpan CommandConfirmationTimeout = TimeSpan.FromSeconds(6);
         DateTime due, expires, loggedAt, commandIssuedAt, commandDeadline;
         string expectedReplyMessage;
         string waitingCall, pendingOwner, attemptCall, lastRemoteFinalCall, resumedAcknowledgementCall;
+        string lastRemoteFinalPayload, resumedAcknowledgementPayload;
         string stoppingRetry, busyRecipient;
         bool received73, missing73Recorded, allowClearDx, attemptAnswered;
         int initialTransmissions;
@@ -289,11 +290,11 @@ namespace JtdxAutoCq
         DateTime? terminalRadioTime, firstTerminalSlot, lastTerminalSlot, receivedFinalAt, terminalRepeatSlot;
         DateTime? lastTerminalAttemptSlot;
         bool terminalHaltRequested, sentTerminalAcknowledgement;
-        bool terminalReportReceived, reportReplacedTerminalRepeat;
-        int silentTerminalRepeats, silentTerminalAttempts;
+        bool terminalReportReceived;
+        int silentTerminalRepeats;
         const int MaxConsecutiveMissedTerminalRepeats = 2;
         int missedTerminalRepeats;
-        bool reverse73, reverseNeedsReply, repeatSentInSilentWindow, lastRemoteFinalWas73;
+        bool reverse73, reverseNeedsReply, repeatSentInSilentWindow;
         bool ReverseExchangePending
         {
             get { return reverse73 && (reverseNeedsReply || !pending); }
@@ -349,6 +350,7 @@ namespace JtdxAutoCq
             sessionSwitchMinutes = Options.SwitchPeriodMinutes;
             SessionDeadline = now.AddMinutes(Options.RunMinutes);
             sessionStartedAt = now;
+            notifiedLateStart = false;
             unconfirmedManualCall = null;
             if (Options.MonitorEnabled || awards != null || expeditions != null)
             {
@@ -782,7 +784,7 @@ namespace JtdxAutoCq
             {
                 lastRemoteFinalCall = resumedAcknowledgementCall;
                 lastRemoteFinalAt = now;
-                lastRemoteFinalWas73 = false;
+                lastRemoteFinalPayload = resumedAcknowledgementPayload;
             }
             Match tx = line.IndexOf("ransmitting ", StringComparison.Ordinal) >= 0 ? TxMessage.Match(line) : Match.Empty;
             if (tx.Success) Transmitted(tx.Groups[1].Value, RadioTime(line), now);
@@ -922,6 +924,27 @@ namespace JtdxAutoCq
             Notice(reason);
         }
 
+        // JTDX can key immediately if the operator starts AutoCQ partway
+        // through our turn. Wait before committing a target or spending a try.
+        // A command for the opposite phase is safe to prepare right away.
+        bool DeferInitialTx(DateTime now, bool txFirst)
+        {
+            if (everEnabled || Status.TxEnabled || ReplyCommands != 0 || Resumes != 0) return false;
+            // Use the physical boundary here, not the half-second rounding
+            // used to recover the slot of a truncated timestamp in ALL.TXT.
+            long period = SlotDuration.Ticks;
+            long slot = now.Ticks / period;
+            long grace = TimeSpan.FromMilliseconds(sessionMode == "FT4" ? 1000 : 1500).Ticks;
+            if (slot != sessionStartedAt.Ticks / period || ((slot & 1) == 0) != txFirst || now.Ticks % period <= grace)
+                return false;
+            if (!notifiedLateStart)
+            {
+                notifiedLateStart = true;
+                Notice("Период TX уже начался. Жду следующего полного периода для первого вызова.");
+            }
+            return true;
+        }
+
         void BeginCommand(DateTime now, DecodedMessage decode = null)
         {
             commandOutstanding = true;
@@ -967,14 +990,14 @@ namespace JtdxAutoCq
             receivedFinalAt = null;
             firstTerminalSlot = lastTerminalSlot = null; terminalHaltRequested = sentTerminalAcknowledgement = false;
             terminalRepeatSlot = lastTerminalAttemptSlot = null;
-            terminalReportReceived = reportReplacedTerminalRepeat = false;
-            silentTerminalRepeats = silentTerminalAttempts = missedTerminalRepeats = 0;
+            terminalReportReceived = false;
+            silentTerminalRepeats = missedTerminalRepeats = 0;
             reverse73 = reverseNeedsReply = repeatSentInSilentWindow = false;
             allowClearDx = false; pendingOwner = null; attemptCall = null; initialTransmissions = 0;
-            attemptAnswered = lastRemoteFinalWas73 = false; lastRemoteFinalCall = null;
+            attemptAnswered = false; lastRemoteFinalCall = lastRemoteFinalPayload = null;
             callLimitExceeded = yieldingToCaller = false; stoppingRetry = busyRecipient = null;
             lastAttemptReplySlot = -1;
-            resumedAcknowledgementCall = null;
+            resumedAcknowledgementCall = resumedAcknowledgementPayload = null;
             expectedReplyMessage = null;
             replyTarget = null; selectedQueuedCall = null; replyDuringCq = false; lastInitialSlot = -1;
             replyPreviousCall = CleanCall(previousCall);
@@ -1153,7 +1176,11 @@ namespace JtdxAutoCq
             hunting = false; ResetCqRound(); expectedPeriod = CallerQueue.ReplyFirst(next.Decode, sessionMode);
             replyTarget = selectedQueuedCall = lastContact = next.Call;
             if (Monitoring) incomingMonitorCall = next.Call;
-            if (CallerQueue.IsAcknowledgement(next.Decode)) resumedAcknowledgementCall = next.Call;
+            if (CallerQueue.IsAcknowledgement(next.Decode))
+            {
+                resumedAcknowledgementCall = next.Call;
+                resumedAcknowledgementPayload = Words(next.Decode.Message)[2];
+            }
             ReplyCommands++;
             Notice((Monitoring ? "Входящий вызов в мониторинге: "
                 : !finishing && HasPriorityCountries && IsPriorityCall(next.Call) ? "Отвечаю из очереди, приоритет DXCC: "
@@ -1201,8 +1228,8 @@ namespace JtdxAutoCq
             {
                 firstTerminalSlot = lastTerminalSlot = lastTerminalAttemptSlot = null;
                 receivedFinalAt = terminalRepeatSlot = null;
-                terminalReportReceived = reportReplacedTerminalRepeat = false;
-                silentTerminalRepeats = silentTerminalAttempts = missedTerminalRepeats = 0;
+                terminalReportReceived = false;
+                silentTerminalRepeats = missedTerminalRepeats = 0;
                 terminalHaltRequested = reverse73 = reverseNeedsReply = repeatSentInSilentWindow = false;
             }
             BeginWaiting(peer, now, radioTime);
@@ -1211,37 +1238,31 @@ namespace JtdxAutoCq
             sentTerminalAcknowledgement = acknowledgement;
             if (lastTerminalSlot == slot) return;
             bool repeat = lastTerminalSlot.HasValue;
-            bool alreadyCounted = lastTerminalAttemptSlot == slot;
             lastTerminalSlot = slot;
             if (!lastTerminalAttemptSlot.HasValue || lastTerminalAttemptSlot.Value < slot)
                 lastTerminalAttemptSlot = slot;
             terminalRepeatSlot = null;
-            reportReplacedTerminalRepeat = false;
             missedTerminalRepeats = 0;
             if (!firstTerminalSlot.HasValue) firstTerminalSlot = slot;
             if (reverse73 || received73) return;
 
             // The original sign-off and a response to a new report do not use
             // up a retry. Count only subsequent transmissions after silence.
-            if (repeat && !terminalReportReceived)
-            {
-                silentTerminalRepeats++;
-                if (!alreadyCounted) silentTerminalAttempts++;
-            }
+            if (repeat && !terminalReportReceived) silentTerminalRepeats++;
             terminalReportReceived = false;
             SetTerminalDeadline(lastTerminalAttemptSlot.Value);
         }
 
         void SetTerminalDeadline(DateTime slot)
         {
-            int remaining = Math.Max(0, sessionWaitPeriods - silentTerminalAttempts);
+            int remaining = Math.Max(0, sessionWaitPeriods - silentTerminalRepeats);
             waitUntil = slot.AddTicks(2 * SlotDuration.Ticks * (remaining + 1));
         }
-        void MissTerminalRepeat(DateTime slot, DateTime now)
+        void MissTerminalRepeat(DateTime slot, DateTime now, bool substituted = false)
         {
             // Advance past elapsed TX slots in the same phase without counting an unsent message.
             TimeSpan cycle = SlotDuration + SlotDuration;
-            long elapsedCycles = (now - slot - SlotDuration).Ticks / cycle.Ticks;
+            long elapsedCycles = substituted ? 0 : (now - slot - SlotDuration).Ticks / cycle.Ticks;
             DateTime lastMissed = slot.AddTicks(elapsedCycles * cycle.Ticks);
             lastTerminalAttemptSlot = lastMissed;
             terminalRepeatSlot = null;
@@ -1252,8 +1273,10 @@ namespace JtdxAutoCq
                 if (exhausted) reverseNeedsReply = false;
             }
             else SetTerminalDeadline(lastMissed);
-            Notice("JTDX не подтвердил завершающую передачу для " + waitingCall
-                + (exhausted ? " два периода подряд. Дослушиваю ответ." : ". Повторю в следующем периоде TX."));
+            string reason = substituted
+                ? "JTDX передал рапорт вместо завершающего сообщения для " + waitingCall + ". Повтор не засчитан."
+                : "JTDX не подтвердил завершающую передачу для " + waitingCall + ".";
+            Notice(reason + (exhausted ? " Два пропуска подряд. Дослушиваю ответ." : " Повторю в следующем периоде TX."));
         }
         SessionContact SessionRow(string call)
         {
@@ -1333,15 +1356,18 @@ namespace JtdxAutoCq
                     }
                     else if (previousTerminalSlot != lastTerminalSlot && !reverseNeedsReply)
                         repeatSentInSilentWindow = true;
-                    if (lastRemoteFinalWas73 && !received73) receivedFinalAt = firstTerminalSlot;
-                    Confirm73(lastRemoteFinalWas73 ? "Получено заключительное 73 от " + peer + "."
-                        : peer + " передал RR73; наше 73 завершает обмен.", radioTime ?? now);
+                    if (lastRemoteFinalPayload == "73" && !received73) receivedFinalAt = firstTerminalSlot;
+                    Confirm73(lastRemoteFinalPayload == "73" ? "Получено заключительное 73 от " + peer + "."
+                        : peer + " передал " + lastRemoteFinalPayload + ". Наше 73 завершает обмен.", radioTime ?? now);
                 }
             }
-            else if (peer == waitingCall && Awaiting73 && terminalRepeatSlot.HasValue && Report.IsMatch(payload)
-                && terminalRepeatSlot.Value == SlotStart(SlotNumber(radioTime ?? now)))
+            else if (peer == waitingCall && (Awaiting73 || reverseNeedsReply) && Report.IsMatch(payload))
             {
-                reportReplacedTerminalRepeat = true;
+                // Revoke the grant immediately. A report needs a reply window but
+                // cannot use a sign-off retry or start a new initial-call sequence.
+                DateTime slot = SlotStart(SlotNumber(radioTime ?? now));
+                if (terminalRepeatSlot == slot || (reverseNeedsReply && waitUntil == slot))
+                    MissTerminalRepeat(slot, now, substituted: true);
             }
             else if (callsignPair || Report.IsMatch(payload) || Grid.IsMatch(payload))
             {
@@ -1441,7 +1467,7 @@ namespace JtdxAutoCq
             if (freshReply && Awaiting73 && Report.IsMatch(payload) && !terminalReportReceived)
             {
                 terminalReportReceived = true;
-                silentTerminalRepeats = silentTerminalAttempts = 0;
+                silentTerminalRepeats = 0;
                 DateTime nextTx = SlotStart(SlotNumber(radioTime.Value) + 1);
                 waitUntil = nextTx.AddTicks(2 * SlotDuration.Ticks * (sessionWaitPeriods + 1));
                 Notice("Повторный рапорт от " + peer + ". Повторяю завершающее сообщение.");
@@ -1455,7 +1481,7 @@ namespace JtdxAutoCq
                 {
                     lastRemoteFinalCall = peer;
                     lastRemoteFinalAt = now;
-                    lastRemoteFinalWas73 = false;
+                    lastRemoteFinalPayload = payload;
                 }
                 if (freshReply)
                 {
@@ -1483,7 +1509,7 @@ namespace JtdxAutoCq
                 {
                     lastRemoteFinalCall = peer;
                     lastRemoteFinalAt = now;
-                    lastRemoteFinalWas73 = true;
+                    lastRemoteFinalPayload = "73";
                 }
             }
             if(payload!="73" || waitingCall!=peer) return;
@@ -1508,10 +1534,10 @@ namespace JtdxAutoCq
             bool canManageRepeat = CanRepeatTerminal;
             DateTime nextTx = canManageRepeat && !reverse73 ? lastTerminalAttemptSlot.Value.AddTicks(2 * SlotDuration.Ticks) : waitUntil;
             bool replyComplete = ReplyWindowComplete(nextTx, now) && !Status.Decoding;
-            bool overrun = canManageRepeat && silentTerminalAttempts > sessionWaitPeriods && !terminalReportReceived;
+            bool overrun = canManageRepeat && silentTerminalRepeats > sessionWaitPeriods && !terminalReportReceived;
             bool timedOut = Awaiting73 && (overrun || replyComplete && (!canManageRepeat
                 || missedTerminalRepeats >= MaxConsecutiveMissedTerminalRepeats
-                || silentTerminalAttempts >= sessionWaitPeriods && !terminalReportReceived));
+                || silentTerminalRepeats >= sessionWaitPeriods && !terminalReportReceived));
             bool completed = (exchangeDone || timedOut) && !Status.Decoding
                 && (!Status.Transmitting || overrun || repeatSentInSilentWindow);
             if (!completed)
@@ -1519,11 +1545,7 @@ namespace JtdxAutoCq
                 if (canManageRepeat && (Awaiting73 || reverseNeedsReply) && replyComplete && !Status.Transmitting && !terminalRepeatSlot.HasValue)
                 {
                     if (now >= nextTx.Add(SlotDuration)) MissTerminalRepeat(nextTx, now);
-                    else
-                    {
-                        terminalRepeatSlot = nextTx;
-                        reportReplacedTerminalRepeat = false;
-                    }
+                    else terminalRepeatSlot = nextTx;
                 }
                 return false;
             }
@@ -1668,6 +1690,7 @@ namespace JtdxAutoCq
             WaitingStation caller = NextCaller(now);
             if (caller != null)
             {
+                if (DeferInitialTx(now, CallerQueue.ReplyFirst(caller.Decode, sessionMode))) return;
                 loggedCall = null; ResetContact(previousCall ?? Status.DxCall);
                 BeginCommand(now, caller.Decode);
                 ReplyToQueuedCaller(caller);
@@ -1690,6 +1713,7 @@ namespace JtdxAutoCq
                 eligible: row => IsMonitorCandidate(row, now), allowWorked: Expeditions == null,
                 priority: row => MonitorPriority(row, now));
             if (station == null) return;
+            if (!manual && DeferInitialTx(now, CallerQueue.ReplyFirst(station.Decode, sessionMode))) return;
             loggedCall = null; ResetContact(previousCall ?? Status.DxCall);
             manualCq = null;
             if (manual) manualMonitorCall = station.Call;
@@ -1764,18 +1788,7 @@ namespace JtdxAutoCq
             if (expectedRepeat.HasValue && (Awaiting73 || reverseNeedsReply) && now >= expectedRepeat.Value.Add(SlotDuration)
                 && Status != null && !Status.Decoding && !Status.Transmitting && !unexplainedStop.HasValue)
             {
-                if (reportReplacedTerminalRepeat)
-                {
-                    // An actual TX to the right station still needs a full reply window.
-                    lastTerminalAttemptSlot = expectedRepeat;
-                    terminalRepeatSlot = null;
-                    terminalReportReceived = reportReplacedTerminalRepeat = false;
-                    missedTerminalRepeats = 0;
-                    silentTerminalAttempts++;
-                    SetTerminalDeadline(expectedRepeat.Value);
-                    Notice("JTDX передал рапорт вместо завершающего сообщения для " + waitingCall + ". Дослушиваю ответ.");
-                }
-                else if (CanRepeatTerminal && !pending && !commandOutstanding)
+                if (CanRepeatTerminal && !pending && !commandOutstanding)
                     MissTerminalRepeat(expectedRepeat.Value, now);
                 else
                 {
@@ -1937,6 +1950,11 @@ namespace JtdxAutoCq
             bool keepCqCount = cqListening && checkPriorityCq && !cqThreshold && !switchPeriod && !finishing;
             cqListening = false;
             CqStation cq = next == null && direct == null ? NextCq(now, switchPeriod) : null;
+            DecodedMessage target = next != null ? next.Decode : cq == null ? null : cq.Decode;
+            bool cqPeriod = switchPeriod ? !sessionPeriod : sessionPeriod;
+            bool targetPeriod = target != null ? CallerQueue.ReplyFirst(target, sessionMode)
+                : direct != null ? Status.TxFirst : cqPeriod;
+            if (manualCq == null && DeferInitialTx(now, targetPeriod)) return;
             bool nativeCleared = UseNativeSelection && allowClearDx && String.IsNullOrEmpty(Status.DxCall);
             bool hasDirectedCall = next != null || direct != null || cq != null;
             if (Status.TxEnabled && nativeCleared && !hasDirectedCall)
@@ -1965,7 +1983,7 @@ namespace JtdxAutoCq
                 return;
             }
             loggedCall = null; lastContact = null; ResetContact(waitingCall ?? pendingOwner ?? Status.DxCall);
-            BeginCommand(now, next != null ? next.Decode : cq == null ? null : cq.Decode);
+            BeginCommand(now, target);
             if (next != null)
             {
                 ReplyToQueuedCaller(next);
@@ -1994,7 +2012,7 @@ namespace JtdxAutoCq
             {
                 hunting = false;
                 ResetCqRound(keepCqCount);
-                expectedPeriod = switchPeriod ? !sessionPeriod : sessionPeriod;
+                expectedPeriod = cqPeriod;
                 Resumes++;
                 if (!keepCqCount)
                     Notice(switchPeriod ? "Нет ответа " + sessionSwitchMinutes + " мин. CQ в другом периоде TX."

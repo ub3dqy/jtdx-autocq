@@ -28,6 +28,7 @@ org 0x142d17000
 %define string_mid      0x142c1e1b0
 %define auto_stop       0x14009abf0
 %define auto_cleanup    0x1400a8f00
+%define status_dial     0x4b8       ; MainWindow::statusUpdate, mov rdx,[rbp+...] at RVA 3167ba
 %define qstring_from_c  0x1402d91b0
 %define qstring_destroy 0x1402d91f0
 %define after_udp_accept 0x14009ef68
@@ -117,6 +118,7 @@ entry restore_terminal_text
 entry cat_gui
 entry cat_dialog_exec
 entry busy_during_signoff
+entry no_decode_during_signoff
 
 ; Mutable state begins after the two code pages, in a non-executable section.
 select_until equ 0x142d19000
@@ -774,7 +776,7 @@ select_lease:
     call_tick
     state_load {0x48,0x3b,0x05}, select_until
     jae %1
-    mov rax, [rbx+0x340]
+    mov rax, [rbx+status_dial]
     cmp [rel scoped_tx_frequency], rax
     jne %1
     mov rax, [rbx+0x2ae8]
@@ -1090,7 +1092,7 @@ track_report:
     state_load {0x48,0x3b,0x05}, select_until
     jae .done
     mov rcx, [rsp+0x20]
-    mov rax, [rcx+0x340]         ; dial frequency
+    mov rax, [rcx+status_dial]
     mov [rsp+0x48], rax
     mov r8, [rcx+0x2a60]         ; active DX QString
     mov edx, [r8+4]
@@ -1487,11 +1489,9 @@ cat_gui:
     jmp 0x14010d478
 rig_open_slot db '1rigOpen ()',0
 
-; readFromStdout: a report addressed to a third party would normally
-; cancel the exchange before the decoder delivers the rest of the slot.
-; During a scoped sign-off leave the decision to FinishTerminal. No TX
-; command is issued here. The normal PTT gate still waits for permission.
-busy_during_signoff:
+; Only FinishTerminal owns the retry decision for a live scoped sign-off.
+; Neither path sends a TX command. The normal PTT gate waits for permission.
+%macro require_signoff_rx 0
     test byte [rel lease_flags], 8
     jz .original
     cmp byte [rbx+0x2e44], 0      ; never interfere with a halt during TX
@@ -1503,10 +1503,24 @@ busy_during_signoff:
     cmp byte [rbx+0x5f8], 0
     jne .original
     require_tx_scope .original
+%endmacro
+
+; readFromStdout: the peer replied elsewhere during the receive slot.
+busy_during_signoff:
+    require_signoff_rx
     jmp 0x1400cb3ab              ; normal decode processing without the busy halt
 .original:
     state_load {0x48,0x8d,0x15}, 0x141358c00  ; original busy reason
     jmp 0x1400cc2c2
+
+; process_Auto: the missing-decode counter can expire before the end
+; of the sign-off window. Continue at its ordinary below-limit target.
+no_decode_during_signoff:
+    require_signoff_rx
+    jmp 0x1400a9d00
+.original:
+    state_load {0x48,0x8d,0x15}, 0x141357258
+    jmp 0x1400aa6a2
 
 lease_expiry equ $$ + (select_until - 0x142d17000)
 text_section_end:
