@@ -121,7 +121,10 @@ namespace JtdxAutoCq
                     StyleButton(b,Color.FromArgb(29,60,78),Color.White,Color.FromArgb(64,112,132));
                     Controls.Add(b);
                 }
-                help.Click+=delegate { main.Guard(()=>OpenGuide("ic7300-meters","приборы-ic-7300")); };
+                help.Click+=delegate { main.Guard(()=> {
+                    if (history.Locked) OpenGuide("ic7300-protection","защита-передачи-ic-7300");
+                    else OpenGuide("ic7300-meters","приборы-ic-7300");
+                }); };
                 clear.Click+=delegate { main.Guard(delegate {
                     if (history.Locked && !main.demo) main.ResetMeterTrip();
                     else if (history.Locked) history.ResetTrip();
@@ -211,7 +214,7 @@ namespace JtdxAutoCq
                     history.TripIfNeeded(701);
                 }
                 history.Accept(new MeterFrame { Hertz=3573000,Mode="USB-D",Filter="FIL1",Setting=35,
-                    Signal=143,Ovf=0,Vd=157,Id=14 },2000,2000,t.AddSeconds(2));
+                    Signal=143,Ovf=0,Vd=157,Id=14,Tuner=TunerState.Off },2000,2000,t.AddSeconds(2));
             }
         }
     }

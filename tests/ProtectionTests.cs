@@ -127,6 +127,44 @@ static class ProtectionTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("After Tune the IC-7300 must confirm RX on the same dial with a new poll and no alarm",delegate {
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                Set(form,"meterProfile",true);
+                var e=(AutoCqEngine)Get(form,"engine");
+                var h=(MeterHistory)Get(form,"meterHistory");
+                var clock=(Stopwatch)Get(form,"icomClock");
+                Func<bool> ready=()=>(bool)Call(form,"TuneReceiveConfirmed");
+                e.Options.MonitorEnabled=true;
+                e.Options.MonitorCalls=new[] {"W1AW"};
+                e.Start(Utc);
+                int halts=0;
+                e.RequestHalt=()=>++halts;
+                e.OnLine("20260101_000004.123(0)  Halt Tx triggered: tuning stopped",Utc.AddSeconds(4.2));
+                Check(e.WaitingForTuneRx && !ready());
+                e.OnLine("20260101_000004.400(0)  handle_transceiver_update PTT Off Split Off s.frequency:14074000 s.tx_frequency:0",
+                    Utc.AddSeconds(4.5));
+                long at=clock.ElapsedMilliseconds;
+                Call(form,"OnMeterFrame",Rx(),at,at,Utc.AddSeconds(4.4));
+                Check(!ready());
+                h.SampleUtc=Utc.AddSeconds(4.6);
+                Check(ready());
+                h.Live.Tx=true;
+                Check(!ready());
+                h.Live.Tx=false;
+                h.Checking=true;
+                Check(!ready());
+                h.Checking=false;
+                h.Trip="latched";
+                Check(!ready());
+                h.ResetTrip();
+                Check(ready());
+                Call(form,"OnMeterContact",at+1,at+1,false,Dial+55);
+                e.Tick(Utc.AddSeconds(5),true,true);
+                Check(halts==1 && h.Locked && !e.Armed && !e.WaitingForTuneRx);
+            }
+        });
         foreach (string mode in new[] {"FT8","FT4"})
             foreach (string operation in new[] {"cq","monitor","awards","expeditions","remote"})
                 run("Dial "+mode+" "+operation+" stops on the first CI-V contact even with Po/SWR disabled",

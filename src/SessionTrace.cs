@@ -18,6 +18,8 @@ namespace JtdxAutoCq
         public DecodedMessage Decode;
         public string Text;
         public bool Connected;
+        [System.ComponentModel.DefaultValue(false)]
+        public bool TuneRxConfirmed;
     }
 
     public sealed class SessionTrace
@@ -105,7 +107,7 @@ namespace JtdxAutoCq
                     case TraceEvent.Clear: engine.Cqs.Invalidate(); break;
                     case TraceEvent.Timer:
                         engine.WaitForVisibleCqsUntil = frame.WaitForReplayUntil;
-                        engine.Tick(frame.AtUtc, frame.Connected);
+                        engine.Tick(frame.AtUtc, frame.Connected, frame.TuneRxConfirmed);
                         break;
                     case TraceEvent.Stop: engine.Stop(frame.Text ?? "", frame.Connected); break;
                     case TraceEvent.Pause: engine.RequestPause(frame.AtUtc); break;

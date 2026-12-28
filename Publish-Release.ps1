@@ -141,6 +141,7 @@ $entries = [ordered]@{
     'docs/setup-demo.png' = 'docs/setup-demo.png'
     'docs/updates-demo.png' = 'docs/updates-demo.png'
     'docs/monitor-demo.png' = 'docs/monitor-demo.png'
+    'docs/monitor-after-tune.png' = 'docs/monitor-after-tune.png'
     'docs/priority-profiles.png' = 'docs/priority-profiles.png'
     'docs/monitor-priorities.png' = 'docs/monitor-priorities.png'
     'docs/monitor-timeouts-demo.png' = 'docs/monitor-timeouts-demo.png'

@@ -118,6 +118,30 @@ static class RenderScreenshots
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        if (args.Length==1 || args[1]=="tune")
+        {
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Field(form,"timer")).Stop();
+                var engine=(AutoCqEngine)Field(form,"engine");
+                engine.Options.MonitorCalls=new[] { "W4ABC","W5ABC" };
+                ((CheckBox)Field(form,"monitor")).Checked=true;
+                var now=DateTime.UtcNow;
+                engine.Start(now.AddSeconds(-15));
+                engine.OnLine(now.ToString("yyyyMMdd_HHmmss.fff")+"(0)  Halt Tx triggered: tuning stopped",now);
+                Invoke(form,"UpdateUi");
+                if (!engine.Monitoring || !((Control)Field(form,"sessionInfo")).Text.Contains("приёма"))
+                    throw new Exception("Tuning did not hold monitoring for confirmation.");
+                Save(form,Path.Combine(directory,"monitor-after-tune.png"));
+                using (var meters=(Form)Invoke(form,"MeterDemoForm","rx"))
+                {
+                    if (meters.Controls.Find("icomTune",true)[0].Enabled)
+                        throw new Exception("Tune still enabled after a trip.");
+                    Save(meters,Path.Combine(directory,"ic7300-meters-rx.png"));
+                }
+            }
+            if (args.Length>1) return;
+        }
         if (args.Length==1 || args[1]=="dial")
         {
             using (var form=new MainForm(true))

@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.78 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.79 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -106,11 +106,19 @@ The label on the left shows the **next action**. The text on the right shows the
 
 The **Bypass** LED lights when the LDG inserts no inductance or capacitance. To tune from bypass, click **«TUNER · Настроить»** once. Skip the separate «Выйти из BYPASS» (Exit bypass) step, which can itself start a tuning transmission. Stop automation, switch off the amplifier and check that the frequency is clear. Avoid testing bypass by transmitting into a known high SWR.
 
+#### After Tune in JTDX
+
+When you end Tune between calls, AutoCQ shows «Проверка приёма» (Checking receive). It waits up to six seconds for JTDX to report PTT Off on the original dial frequency. With an IC-7300, AutoCQ also needs a fresh RX reading from the radio on that frequency. AutoCQ makes no calls during this check.
+
+Once receive is confirmed, AutoCQ continues monitoring your targets, awards or expeditions with the same queue and session end time. A dial change, an alarm, a manual stop or a missing confirmation stops automation. If you were calling CQ or interrupted a QSO, check receive and restart automation manually.
+
+![AutoCQ waiting for receive confirmation after Tune in JTDX](docs/monitor-after-tune.png)
+
 ### IC-7300 transmit protection
 
 Protection is on by default when JTDX uses the IC-7300 through OmniRig Rig 1. Keep AutoCQ running. You can close the meter window. Protection covers FT8 and FT4, including calls made manually in JTDX, monitoring, award and expedition searches and sessions started from the website.
 
-**Stop automation and wait for receive before tuning.** To start, AutoCQ needs a fresh RX reading and matching dial frequencies on the IC-7300 and in JTDX. It keeps this reference throughout the session, including pauses. You can still change the audio offset on the JTDX waterfall.
+**Stop automation and wait for receive before changing the dial frequency.** To start, AutoCQ needs a fresh RX reading and matching dial frequencies on the IC-7300 and in JTDX. It keeps this reference throughout the session, including pauses. You can still change the audio offset on the JTDX waterfall.
 
 At the first mismatch, even 1 Hz, AutoCQ stops automation and sends Halt TX to JTDX. It checks CI-V replies from the radio, JTDX status messages and the JTDX log entries for transmissions and PTT release. Polls normally start about 0.6 seconds apart when the channel is free. CAT delays can increase this interval. Returning to the original frequency does not restart automation.
 
@@ -129,6 +137,8 @@ To change the limits, stop automation and wait for receive. Open **«Прибо�
 Clear **«Останавливать TX при высоком КСВ или низкой Po»** for SWR and power warnings only. Frequency checks continue even with USB recovery turned off. USB recovery has its own link check and can stop automation if the radio stops responding.
 
 When a limit is reached, AutoCQ stops automation, sends Halt TX to JTDX and logs the reason. If the IC-7300 is still transmitting on the same frequency, AutoCQ retries the stop and attempts to return the radio to receive over CI-V. Check that the radio has actually stopped transmitting.
+
+While an alarm is active, AutoCQ blocks «TUNER · Настроить» (Tune) and «Выйти из BYPASS» (Leave bypass). Both commands can start a transmission. You can enter bypass once the radio confirms receive. To tune again, resolve the cause of the alarm and click «Сбросить защиту» (Reset protection).
 
 ![Start locked after an SWR trip](docs/ic7300-meters-rx.png)
 

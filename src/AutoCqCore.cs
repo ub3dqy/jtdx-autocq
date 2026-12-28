@@ -326,6 +326,11 @@ namespace JtdxAutoCq
         SessionContact sessionContact;
         string manualMonitorCall, incomingMonitorCall, unconfirmedManualCall;
         DateTime sessionStartedAt, manualSelectionDeadline;
+        DateTime? tuneStoppedAt;
+        internal DateTime? TuneReleasedAt { get; private set; }
+        internal bool WaitingForTuneRx { get { return tuneStoppedAt.HasValue; } }
+        static readonly Regex TuneEnded = new Regex(@"^\d{8}_\d{6}\.\d{3}\(\d+\)\s+Halt Tx triggered: tuning stopped\s*$",
+            RegexOptions.CultureInvariant);
         static readonly Regex TxMessage = new Regex(@"\b(?:Transmitting|Retransmitting)\s+.*?\b(?:FT8|FT4):\s*(.+)$", RegexOptions.CultureInvariant);
         static readonly Regex RxMessage = new Regex(@"^\d{8}_\d{6}\s+[+-]?\d+\s+[+-]?[\d.,]+\s+\d+\s+(\S+)\s+(.+)$", RegexOptions.CultureInvariant);
         static readonly Regex ReplySelected = new Regex(@"double click on call processed: (\S+); EnableTx On\b", RegexOptions.CultureInvariant);
@@ -352,6 +357,7 @@ namespace JtdxAutoCq
             sessionSwitchMinutes = Options.SwitchPeriodMinutes;
             SessionDeadline = now.AddMinutes(Options.RunMinutes);
             sessionStartedAt = now;
+            tuneStoppedAt = TuneReleasedAt = null;
             notifiedLateStart = false;
             unconfirmedManualCall = null;
             if (Options.MonitorEnabled || awards != null || expeditions != null)
@@ -417,6 +423,7 @@ namespace JtdxAutoCq
             OperatingSession finished = Armed ? Session : null;
             if(Monitoring)Cqs.ClearMonitorTimeouts();
             Armed = false; pending = false; commandOutstanding = false; loggedCall = null;
+            tuneStoppedAt = TuneReleasedAt = null;
             ResetPause();
             unexplainedStop = null;
             manualCq = null; hunting = finishing = false; ResetCqRound();
@@ -520,6 +527,17 @@ namespace JtdxAutoCq
             string previousCall = Status == null ? "" : CleanCall(Status.DxCall);
             string nextCall = CleanCall(status.DxCall);
             bool radioChanged = status.Frequency != sessionFrequency || status.Mode != sessionMode;
+            if (WaitingForTuneRx)
+            {
+                Status = status;
+                Waiting.SetContext(status);
+                Cqs.SetContext(status);
+                if (radioChanged || status.Watchdog || status.TxFirst != sessionPeriod)
+                    StopForRadioStatus(status, status.TxFirst != sessionPeriod);
+                else if (status.TxEnabled || (TuneReleasedAt.HasValue && status.Transmitting))
+                    Stop("JTDX включил передачу до проверки приёма после настройки. Мониторинг выключен.", true);
+                return;
+            }
             if (Paused || pauseHaltPending)
             {
                 Status = status;
@@ -729,6 +747,44 @@ namespace JtdxAutoCq
             return heard <= now && now < heard.Add(SlotDuration).AddMilliseconds(500);
         }
 
+        // RC10 logs the end of the tuning tone before it releases PTT. Only an
+        // idle monitor can keep its session. Never re-arm a stopped session.
+        bool BeginTuneWait(string line, DateTime now)
+        {
+            if (!Monitoring || PauseRequested || finishing || now >= SessionDeadline ||
+                pending || commandOutstanding || stoppingRetry != null || cqHaltExpected ||
+                unexplainedStop.HasValue || waitingCall != null || selectedQueuedCall != null ||
+                attemptCall != null || unconfirmedManualCall != null || manualCq != null ||
+                Status == null || Status.TxEnabled || Status.Watchdog || Status.Frequency != sessionFrequency ||
+                Status.Mode != sessionMode) return false;
+            var at = RadioTime(line);
+            if (!at.HasValue || at.Value < sessionStartedAt || at.Value > now.AddSeconds(1) ||
+                now - at.Value > TimeSpan.FromSeconds(3)) return false;
+            tuneStoppedAt = at;
+            TuneReleasedAt = null;
+            Notice("«Настр. TX» завершена. Жду подтверждения приёма на частоте сеанса.");
+            return true;
+        }
+
+        void ObserveTuneRelease(string line, DateTime now)
+        {
+            int hz;
+            if (DialFrequency.PttOff(line, out hz))
+            {
+                var at = RadioTime(line);
+                if (!at.HasValue || at.Value < tuneStoppedAt.Value || at.Value > now.AddSeconds(1)) return;
+                if ((ulong)hz != sessionFrequency)
+                    Stop("После настройки изменилась частота. Мониторинг выключен. " +
+                        DialFrequency.Change(sessionFrequency, (ulong)hz), true);
+                else if (!TuneReleasedAt.HasValue) TuneReleasedAt = now;
+                return;
+            }
+            if (line.Contains("Halt Tx") || line.Contains("ptt1Timer started") ||
+                line.Contains("handle_transceiver_update PTT On") || TxMessage.IsMatch(line) ||
+                ReplySelected.IsMatch(line) || DialFrequency.BandRequest(line, out hz))
+                Stop("Во время проверки приёма после настройки поступила другая команда. Мониторинг выключен.", true);
+        }
+
         public void OnLine(string line, DateTime now)
         {
             int record = line.IndexOf("QSO logged: ", StringComparison.Ordinal);
@@ -743,6 +799,11 @@ namespace JtdxAutoCq
                     monitorTargets.Complete(worked);
             }
             if (!Armed) return;
+            if (WaitingForTuneRx)
+            {
+                ObserveTuneRelease(line, now);
+                return;
+            }
             if (Paused || pauseHaltPending)
             {
                 if (line.IndexOf("Halt Tx", StringComparison.Ordinal) >= 0)
@@ -827,6 +888,12 @@ namespace JtdxAutoCq
             }
             int halt = line.IndexOf("Halt Tx", StringComparison.Ordinal);
             if (halt < 0) return;
+            if (TuneEnded.IsMatch(line))
+            {
+                if (!BeginTuneWait(line, now))
+                    Stop("«Настр. TX» завершена. Автомат выключен. Для продолжения запустите его вручную.", false);
+                return;
+            }
             string reason = line.Substring(halt);
             if (stoppingRetry != null && reason.IndexOf("UDP request", StringComparison.Ordinal) >= 0)
             {
@@ -1072,6 +1139,7 @@ namespace JtdxAutoCq
         public void SelectCq(string call,DateTime now)
         {
             if(!Armed)throw new InvalidOperationException("Автомат выключен.");
+            if (WaitingForTuneRx) throw new InvalidOperationException("Дождитесь проверки приёма после «Настр. TX».");
             if (PauseRequested || Paused) throw new InvalidOperationException("Продолжите работу автомата перед ручным вызовом.");
             if(finishing || now >= SessionDeadline)throw new InvalidOperationException("Время вышло: завершается текущая связь и очередь. Новый поиск не запускается.");
             if(!CanCall(call))throw new InvalidOperationException("Станция входит в исключения DXCC.");
@@ -1733,11 +1801,24 @@ namespace JtdxAutoCq
             RequestReply(station.Decode.Copy());
         }
 
-        public void Tick(DateTime now, bool connectionFresh)
+        public void Tick(DateTime now, bool connectionFresh, bool tuneRxConfirmed = false)
         {
             if (!Paused) ExpireWaiting(now);
             if (!Armed) return;
             if (!connectionFresh) { Stop("Потеряна связь с JTDX: автомат выключен.", true); return; }
+            if (WaitingForTuneRx)
+            {
+                if (now >= tuneStoppedAt.Value + CommandConfirmationTimeout || now >= SessionDeadline)
+                    Stop("После «Настр. TX» не удалось продолжить мониторинг. Проверьте приём и частоту. Автомат выключен.", true);
+                else if (TuneReleasedAt.HasValue && tuneRxConfirmed && !Status.TxEnabled &&
+                    !Status.Transmitting && !Status.Watchdog && Status.Frequency == sessionFrequency && Status.Mode == sessionMode)
+                {
+                    tuneStoppedAt = TuneReleasedAt = null;
+                    Notice("После «Настр. TX» приём подтверждён на частоте сеанса. " +
+                        (PauseRequested ? "Перехожу на паузу." : "Продолжаю мониторинг."));
+                }
+                return;
+            }
             if (Paused) return;
             if (pauseHaltPending)
             {

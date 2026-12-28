@@ -91,18 +91,23 @@ namespace JtdxAutoCq
                     logNextState=false;
                 }
                 bool enabled=IcomTuner.Ready(shown) && !feedback.Checking && !history.Live.Tx && now>=errorUntil;
-                bypass.Enabled=tune.Enabled=enabled;
+                bypass.Enabled=enabled && TunerAllowed(false,shown,now);
+                tune.Enabled=enabled && TunerAllowed(true,shown,now);
                 bypass.Text=!enabled ? "BYPASS" : shown==TunerState.On ? "Включить BYPASS" : "Выйти из BYPASS";
                 var idle=Color.FromArgb(29,60,78);
                 var border=Color.FromArgb(64,112,132);
                 var gold=Color.FromArgb(255,202,105);
-                if (bypass.BackColor!=(direct ? Mint : idle))
-                    StyleButton(bypass,direct ? Mint : idle,direct ? Ink : Color.White,direct ? Mint : border);
-                if (tune.BackColor!=(tuning ? gold : idle))
-                    StyleButton(tune,tuning ? gold : idle,tuning ? Ink : Color.White,tuning ? gold : border);
-                tunerNote.ForeColor=now<errorUntil ? Color.Salmon : direct ? Mint :
+                var blocked=Color.FromArgb(153,175,186);
+                var bypassColor=direct ? Mint : history.Locked && !bypass.Enabled ? blocked : idle;
+                var tuneColor=tuning ? gold : history.Locked ? blocked : idle;
+                if (bypass.BackColor!=bypassColor)
+                    StyleButton(bypass,bypassColor,direct ? Ink : Color.White,direct ? Mint : border);
+                if (tune.BackColor!=tuneColor)
+                    StyleButton(tune,tuneColor,tuning ? Ink : Color.White,tuning ? gold : border);
+                tunerNote.ForeColor=history.Locked || now<errorUntil ? Color.Salmon : direct ? Mint :
                     tuning || feedback.Unchanged || tunedAfterOff ? gold : Color.FromArgb(201,226,240);
-                tunerNote.Text=pending ? "Отправляю команду…" :
+                tunerNote.Text=history.Locked ? "Тревога · Настройка заблокирована\nдо сброса защиты" :
+                    pending ? "Отправляю команду…" :
                     now<errorUntil ? "Нет подтверждения команды IC-7300" :
                     direct ? "IC-7300 подтвердил OFF\nПроверьте Bypass на внешнем тюнере" :
                     tuning ? "Идёт настройка антенны…" :
@@ -117,17 +122,25 @@ namespace JtdxAutoCq
                         "Проверяю состояние тюнера…" : "Нет данных о тюнере";
             }
 
-            bool CanRequestTuner(long now)
+            // Both a match and leaving bypass can key the transmitter. Only
+            // switching to OFF is safe to offer after a confirmed return to RX.
+            bool TunerAllowed(bool start,TunerState state,long now)
+            {
+                return !history.Locked || (!start && state==TunerState.On &&
+                    history.FreshRx(main.demo ? history.Last : now));
+            }
+
+            bool CanRequestTuner(long now,bool start)
             {
                 return pendingUntil==0 && !feedback.Checking && now>=errorUntil && now>=nextClick &&
-                    IcomTuner.Ready(shown) && FreshTuner(now,shownAt) &&
+                    IcomTuner.Ready(shown) && FreshTuner(now,shownAt) && TunerAllowed(start,shown,now) &&
                     !history.Live.Tx && history.Live.Hertz==shownHz;
             }
 
             void SendTuner(bool start)
             {
                 long now=main.icomClock.ElapsedMilliseconds;
-                if (main.demo || IsDisposed || !CanRequestTuner(now)) return;
+                if (main.demo || IsDisposed || !CanRequestTuner(now,start)) return;
                 // The next partial protection sample may already be in Live.
                 // Use the state on screen, then recheck it on the radio.
                 var expected=shown;
@@ -143,6 +156,8 @@ namespace JtdxAutoCq
                 long until=pendingUntil=now+1500;
                 RefreshTuner();
                 main.IcomWorker(delegate {
+                    // LatchStop and ResetMeterTrip both advance meterEpoch. A
+                    // request queued before either event cannot survive it.
                     Func<bool> valid=()=>request==tunerRequest && !lane.Retired && epoch==main.meterEpoch && dial==main.dialEpoch &&
                         main.icomClock.ElapsedMilliseconds<until;
                     bool sent=false;

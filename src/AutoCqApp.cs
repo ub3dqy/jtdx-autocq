@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.78.0")]
-[assembly: AssemblyFileVersion("0.9.78.0")]
+[assembly: AssemblyVersion("0.9.79.0")]
+[assembly: AssemblyFileVersion("0.9.79.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.78";
+        const string ModuleVersion = "0.9.79";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -491,6 +491,8 @@ namespace JtdxAutoCq
         {
             if (meterProfile && meterHistory.Locked)
                 OpenGuide("ic7300-protection","защита-передачи-ic-7300");
+            else if (engine.WaitingForTuneRx)
+                OpenGuide("after-tune","после-настр-tx-в-jtdx");
             else if (lists.SelectedIndex == 0 && engine.Waiting.Rows.Any(row => row.PauseReason == CallerQueue.Busy))
                 OpenGuide("caller-queue", "5-очередь-кого-вызовет-программа");
             else OpenGuide(false);
@@ -1164,9 +1166,10 @@ namespace JtdxAutoCq
                 engine.WaitForVisibleCqsUntil = pendingReplayUntil;
                 DateTime tick = DateTime.UtcNow;
                 bool connected = demo || (client != null && (tick - lastSeen).TotalSeconds < 35);
+                bool tuneRx = TuneReceiveConfirmed();
                 if (sessionTrace.Active) sessionTrace.Add(new TraceFrame { Kind = TraceEvent.Timer, AtUtc = tick,
-                    Connected = connected, WaitForReplayUntil = pendingReplayUntil });
-                engine.Tick(tick, connected);
+                    Connected = connected, WaitForReplayUntil = pendingReplayUntil, TuneRxConfirmed = tuneRx });
+                engine.Tick(tick, connected, tuneRx);
                 UpdateNativeSelection(now);
                 if (DateTime.UtcNow >= nextOperatorSave) SaveOperatorState();
                 UpdateUi();
@@ -1191,7 +1194,7 @@ namespace JtdxAutoCq
                 : monitor.Checked ? "2. Включить мониторинг" : "2. Включить автомат";
             int targetCount = engine.Options.MonitorDxcc.Length + engine.Options.MonitorCalls.Length + engine.Options.MonitorMasks.Length;
             monitorSetup.Text = targetCount == 0 ? "Цели мониторинга" : "Цели мониторинга  ·  " + targetCount;
-            callSelectedCq.Enabled = (engine.Armed || CanStartRadio) && !engine.Finishing && !engine.Paused && !engine.PauseRequested;
+            callSelectedCq.Enabled = (engine.Armed || CanStartRadio) && !engine.Finishing && !engine.Paused && !engine.PauseRequested && !engine.WaitingForTuneRx;
             UpdateListHint();
             exclusions.Text = engine.Options.ExcludedDxcc.Length == 0 ? "Исключения DXCC"
                 : "Исключения DXCC  ·  " + engine.Options.ExcludedDxcc.Length;
@@ -1243,6 +1246,11 @@ namespace JtdxAutoCq
                 sessionInfo.Text="Запуск заблокирован"; sessionInfo.ForeColor=Amber;
                 optionsHint.Text=usb!=null && usb.Fault && (CatNative || usb.Busy || repairBlocked) ? usbNote : CatNote;
                 if (usb!=null && (usb.Busy || repairBlocked)) status.Text=usbNote;
+            }
+            else if (engine.WaitingForTuneRx)
+            {
+                sessionInfo.Text="Проверка приёма";
+                sessionInfo.ForeColor=Amber;
             }
             else if(engine.Finishing)
             {sessionInfo.Text="Завершаю QSO и очередь";sessionInfo.ForeColor=Amber;}

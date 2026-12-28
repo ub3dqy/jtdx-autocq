@@ -17,6 +17,17 @@ namespace JtdxAutoCq
         bool MeterProtectionEnabled
         { get { return meterProfile && meterHistory.Limits.StopTx; } }
 
+        bool TuneReceiveConfirmed()
+        {
+            var released = engine.TuneReleasedAt;
+            if (!released.HasValue || meterHistory.Locked || MeterSuspended || repairBlocked ||
+                UsbBusy || usb != null && usb.Fault || !CatNative) return false;
+            // PTT Off is required on every rig. The IC-7300 also needs a
+            // matching RX sample whose poll began after we saw that line.
+            return !meterProfile || !MeterBlocked && !meterLost && !meterHistory.Checking &&
+                meterHistory.SampleUtc > released.Value && meterHistory.Live.Tuner != TunerState.Tuning;
+        }
+
         bool MeterBlocked
         {
             get

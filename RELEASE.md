@@ -1,19 +1,17 @@
-# AutoCQ 0.9.78
+# AutoCQ 0.9.79
 
 ## Русский
 
-- Во всех режимах FT8 и FT4 AutoCQ запоминает частоту сеанса и проверяет её по ответам IC-7300 через OmniRig Rig 1. При первом расхождении AutoCQ выключает автомат и сразу отправляет JTDX «Стоп TX», даже если JTDX показывает прежнюю частоту. Дополнительно проверяются сообщения и журнал JTDX.
-- Контроль частоты работает при закрытых приборах, на паузе, при ручном вызове и при отключённых порогах КСВ и Po. Звуковую частоту на водопаде можно менять. Перед сменой диапазона остановите автомат и дождитесь приёма.
-- При тревоге видны исходная и новая частоты и разница в герцах. Проверьте приём на трансивере, устраните причину и нажмите «Приборы IC-7300 → Сбросить защиту». Убедитесь, что частота в JTDX совпадает с трансивером. Запустите автомат вручную.
-- В runtime.log ищите «Перестройка» для команд AutoCQ, ответов, выбора диапазона в JTDX и доступных команд OmniRig. Изменения показаний записываются отдельно. Источник сторонней команды не всегда известен.
+- При тревоге IC-7300 окно приборов блокирует «TUNER · Настроить» и «Выйти из BYPASS» до сброса защиты. Обе команды могут включить передачу. Включить BYPASS можно после подтверждения приёма.
+- Если завершить «Настр. TX» в JTDX между вызовами, AutoCQ до шести секунд ждёт снятия PTT и подтверждения приёма на прежней частоте. Для IC-7300 нужен свежий ответ самого трансивера. После проверки обычный мониторинг, поиск по дипломам и поиск экспедиций продолжаются с прежней очередью и временем окончания сеанса.
+- После ручной остановки, тревоги, смены частоты или пропуска подтверждения автомат остаётся выключенным. При прерванном QSO и в режиме общего вызова после настройки нужен ручной запуск.
 
 Для обновления остановите автомат и закройте JTDX. LogHX можно оставить открытым. Установите обновление через окно «Обновления», нажмите «1. Подготовить» и запустите JTDX обычным способом.
 
 ## English
 
-- In every FT8 and FT4 mode AutoCQ compares the session dial with IC-7300 readings via OmniRig Rig 1. At the first mismatch it stops automation and immediately sends Halt TX to JTDX, even if JTDX still shows the previous frequency. It also checks JTDX status messages and log entries.
-- Dial checks continue with the meters closed, during pauses and manual calls, and with SWR and Po limits disabled. You can still change the audio offset on the waterfall. Stop automation and wait for receive before changing bands.
-- An alarm shows both frequencies and the difference in hertz. Confirm receive on the radio, resolve the cause and click «Приборы IC-7300 → Сбросить защиту» (Meters → Reset protection). Verify that JTDX and the radio agree before restarting automation manually.
-- Search runtime.log for «Перестройка» to find AutoCQ tuning commands and replies, JTDX band selections and commands visible through OmniRig. Observed dial changes are logged separately. External commands cannot always be attributed to an application.
+- An IC-7300 alarm blocks Tune and Leave bypass in the meters window until you reset protection. Either command can start a transmission. You can enter bypass once the radio confirms receive.
+- When you end Tune in JTDX between calls, AutoCQ waits up to six seconds for PTT Off and confirmation of receive on the original frequency. With an IC-7300 it requires a fresh reading from the radio. Monitoring of targets, awards and expeditions then continues with the same queue and session end time.
+- Automation stays off after a manual stop, an alarm, a dial change or a missing confirmation. Restart manually if you used Tune while calling CQ or during a QSO.
 
 To update, stop automation and close JTDX. LogHX can stay open. Install the release through Updates, click «1. Подготовить» (Prepare) and start JTDX as usual.

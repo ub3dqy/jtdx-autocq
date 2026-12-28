@@ -26,8 +26,145 @@ static class TunerTests
         }
     }
 
+    static readonly DateTime Start=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
+    static readonly DateTime End=Start.AddMilliseconds(8350);
+    static readonly DateTime Off=End.AddMilliseconds(344);
+    const string TuneEnd="20260101_000008.350(0)  Halt Tx triggered: tuning stopped";
+    const string PttOff="20260101_000008.694(0)  handle_transceiver_update PTT Off Split Off s.frequency:14074000 s.tx_frequency:0";
+
+    static RadioStatus Rx(string mode="FT8")
+    { return new RadioStatus { Mode=mode, Frequency=14074000, DeCall="K1ABC", DxCall="", TxFirst=true }; }
+
+    static AutoCqEngine Monitor(string mode="FT8",string operation="monitor")
+    {
+        var e=new AutoCqEngine { UseNativeSelection=true };
+        e.Options.MonitorEnabled=operation=="monitor";
+        e.Options.MonitorCalls=new[] {"W1AW"};
+        e.OnStatus(Rx(mode), Start);
+        AwardSearch awards=null;
+        if (operation=="awards")
+        {
+            var a=HamlogAward.Gunsmiths.Create();
+            a.Selected=true;
+            awards=new AwardSearch(new AwardCatalog { Programs=new List<AwardProgram> {a} },"K1ABC","20m",mode,e.DxccForCall);
+        }
+        e.Start(Start,awards,operation=="expeditions"
+            ? new ExpeditionSearch(new ExpeditionOptions(),new ExpeditionCatalog(),e.DxccForCall) : null);
+        return e;
+    }
+
     internal static void RunAll(Action<string,Action> run)
     {
+        run("A latched alarm blocks match and exit from bypass, including a click before repaint",delegate {
+            using (var main=new MainForm(true))
+            using (var form=(Form)typeof(MainForm).GetMethod("MeterDemoForm",Flags).Invoke(main,new object[]{"tuner"}))
+            {
+                var type=form.GetType();
+                var h=(MeterHistory)type.GetField("history",Flags).GetValue(form);
+                var bypass=(Button)form.Controls.Find("icomBypass",true)[0];
+                var tune=(Button)form.Controls.Find("icomTune",true)[0];
+                var label=form.Controls.Find("icomTunerState",true)[0];
+                Func<bool,bool> can=start=>(bool)type.GetMethod("CanRequestTuner",Flags).Invoke(form,new object[]{h.Last,start});
+                Action refresh=()=>type.GetMethod("RefreshMeters",Flags).Invoke(form,null);
+                Check(tune.Enabled && bypass.Enabled && can(true));
+                h.Limits.StopTx=false;
+                h.TripDial(2001,3573000,"dial");
+                Check(!can(true) && !can(false));
+                h.Accept(new MeterFrame { Hertz=3573000,Tuner=TunerState.On },2300,2300,Start);
+                refresh();
+                Check(!tune.Enabled && !can(true) && can(false) && bypass.Enabled && label.Text.Contains("заблокирована"));
+                h.Accept(new MeterFrame { Hertz=3573000,Tuner=TunerState.Off },3000,3000,Start);
+                refresh();
+                Check(!tune.Enabled && !bypass.Enabled && !can(false) && !can(true));
+                h.ResetTrip();
+                refresh();
+                Check(tune.Enabled && bypass.Enabled && can(true) && can(false));
+            }
+        });
+        foreach (var mode in new[] {"FT8","FT4"})
+        foreach (var op in new[] {"monitor","awards","expeditions"})
+            run("Tune in idle "+mode+" "+op+" preserves queue and deadline until confirmed RX",delegate {
+                var e=Monitor(mode,op);
+                var session=e.Session;
+                var until=e.SessionDeadline;
+                int halts=0,calls=0;
+                e.RequestHalt=()=>++halts;
+                e.RequestCallerReply=d=>++calls;
+                var tx=Rx(mode);
+                tx.Transmitting=true;
+                e.OnStatus(tx,Start.AddSeconds(3));
+                e.OnLine(TuneEnd,End);
+                Check(e.Armed && e.WaitingForTuneRx && e.Monitoring);
+                e.OnDecode(new DecodedMessage { IsNew=true,Mode=mode=="FT8" ? "~" : "+",Snr=-10,
+                    DeltaFrequency=1250,Message="K1ABC W2ABC -03",Milliseconds=0 },End);
+                e.Tick(End,true,true);
+                Check(e.WaitingForTuneRx && e.Waiting.Rows.Count==1 && calls==0);
+                e.OnLine(PttOff,Off);
+                e.Tick(Off,true,false);
+                e.OnStatus(Rx(mode),Off.AddMilliseconds(10));
+                e.Tick(Off.AddMilliseconds(100),true,false);
+                Check(e.WaitingForTuneRx && calls==0 && e.Armed);
+                e.Tick(Off.AddSeconds(1),true,true);
+                Check(e.Monitoring && e.Session==session && e.SessionDeadline==until && !e.WaitingForTuneRx);
+                e.Tick(Off.AddSeconds(1.2),true);
+                Check(calls==1 && halts==0 && e.IncomingMonitorCall=="W2ABC");
+            });
+        run("An old PTT Off, missing PTT Off or missing hardware RX cannot release a tune wait",delegate {
+            foreach (var reply in new[] {"",PttOff.Replace("08.694","08.100"),PttOff})
+            {
+                var e=Monitor();
+                int halts=0;
+                e.RequestHalt=()=>++halts;
+                e.OnLine(TuneEnd,End);
+                e.OnLine(reply,Off);
+                e.Tick(Off.AddSeconds(1),true,reply!=PttOff);
+                Check(e.WaitingForTuneRx);
+                e.Tick(End.AddSeconds(6),true,true);
+                Check(!e.Armed && !e.WaitingForTuneRx && halts==1);
+            }
+        });
+        run("Manual stop, other TX, new dial, watchdog, disconnect or expiry override tuning",delegate {
+            foreach (var reason in new[] {"stop","button","newtx","dial","status","watchdog","disconnect","expiry"})
+            {
+                var e=Monitor();
+                e.OnLine(TuneEnd,End);
+                if (reason=="stop") e.Stop("stop",true);
+                if (reason=="button") e.OnLine("Halt Tx triggered at RX: button",End);
+                if (reason=="newtx") e.OnLine("20260101_000008.500(0)  ptt1Timer started",End);
+                if (reason=="dial") e.OnLine(PttOff.Replace("14074000","14074055"),Off);
+                if (reason=="status" || reason=="watchdog")
+                {
+                    var changed=Rx();
+                    if (reason=="status") changed.Frequency+=55;
+                    else changed.Watchdog=true;
+                    e.OnStatus(changed,End);
+                }
+                e.OnLine(PttOff,Off);
+                e.Tick(reason=="expiry" ? e.SessionDeadline : Off,reason!="disconnect",true);
+                e.OnStatus(Rx(),Off.AddSeconds(1));
+                e.Tick(Off.AddSeconds(2),true,true);
+                Check(!e.Armed && !e.WaitingForTuneRx);
+            }
+        });
+        run("A tune event cannot restart CQ or an interrupted call, or cancel a pause",delegate {
+            var cq=Monitor("FT8","cq");
+            cq.OnLine(TuneEnd,End);
+            Check(!cq.Armed);
+            var active=Monitor();
+            active.OnDecode(new DecodedMessage { IsNew=true,Mode="~",Snr=-10,DeltaFrequency=1250,
+                Message="K1ABC W2ABC -03",Milliseconds=0 },Start.AddSeconds(1));
+            active.Tick(Start.AddSeconds(1),true);
+            Check(active.IncomingMonitorCall=="W2ABC");
+            active.OnLine(TuneEnd,End);
+            Check(!active.Armed);
+            var paused=Monitor();
+            paused.OnLine(TuneEnd,End);
+            paused.RequestPause(End);
+            paused.OnLine(PttOff,Off);
+            paused.Tick(Off,true,true);
+            paused.Tick(Off.AddSeconds(1),true);
+            Check(paused.Paused && paused.Armed && !paused.WaitingForTuneRx);
+        });
         run("Tuner feedback distinguishes radio OFF, ON, tuning and missing CI-V data",delegate {
             var r=new Radio();
             Check(IcomMeters.Allowed("1C01",3) && !IcomMeters.Allowed("1C01",1));
@@ -84,7 +221,7 @@ static class TunerTests
             {
                 var type=form.GetType();
                 var h=(MeterHistory)type.GetField("history",Flags).GetValue(form);
-                Func<long,bool> can=now=>(bool)type.GetMethod("CanRequestTuner",Flags).Invoke(form,new object[]{now});
+                Func<long,bool> can=now=>(bool)type.GetMethod("CanRequestTuner",Flags).Invoke(form,new object[]{now,true});
                 Check(can(2000));
                 type.GetField("pendingUntil",Flags).SetValue(form,3500L);
                 Check(!can(2100));

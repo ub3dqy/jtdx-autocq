@@ -111,7 +111,9 @@ Open **«Приборы IC-7300»** (IC-7300 meters) and select **«Поверх
 
 Below the meters, one click on **BYPASS** switches the IC-7300 tuner on or off. The button label shows the next action. One click on **TUNER · Настроить** starts matching with a brief transmission. Check the Bypass LED on an external tuner. [Reading the tuner status](USER-GUIDE.en.md#bypass-and-tuner)
 
-**Stop automation and wait for receive before tuning.** In every FT8 and FT4 mode, AutoCQ checks the session frequency against the IC-7300 via OmniRig Rig 1. On the first mismatch it stops automation and sends Halt TX to JTDX, even if JTDX still shows the original dial. The log shows both frequencies and the difference in hertz. [What to do after a stop and where to find tuning commands](USER-GUIDE.en.md#ic-7300-transmit-protection)
+An alarm blocks tuning and leaving bypass until you reset protection. If you end **Tune in JTDX** between calls, monitoring continues only after AutoCQ confirms receive on the original frequency. [How AutoCQ checks receive](USER-GUIDE.en.md#after-tune-in-jtdx)
+
+**Stop automation and wait for receive before changing the dial frequency.** In every FT8 and FT4 mode, AutoCQ checks the session frequency against the IC-7300 via OmniRig Rig 1. On the first mismatch it stops automation and sends Halt TX to JTDX, even if JTDX still shows the original dial. The log shows both frequencies and the difference in hertz. [What to do after a stop and where to find tuning commands](USER-GUIDE.en.md#ic-7300-transmit-protection)
 
 **Transmit protection** stays active with the panel closed. It also trips at SWR 2.0 or above, or after two seconds of zero output by default. Adjust these limits in **«Настройки защиты»**. Frequency checks remain active regardless of these settings.
 

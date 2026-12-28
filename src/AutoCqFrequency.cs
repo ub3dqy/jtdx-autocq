@@ -24,18 +24,25 @@ namespace JtdxAutoCq
             return m.Success && Int32.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out hz) && hz>0;
         }
 
+        internal static bool PttOff(string line,out int hz)
+        {
+            hz=0;
+            if (line.IndexOf("PTT Off Split Off s.frequency:",StringComparison.Ordinal)<0) return false;
+            var match=Release.Match(line);
+            return match.Success && Int32.TryParse(match.Groups[1].Value,NumberStyles.None,
+                CultureInfo.InvariantCulture,out hz) && hz>0;
+        }
+
         // RC10 can keep the RX dial in UDP Status after a retune during TX.
         // Read only native log headers. The audio offset and decoded text are not a dial.
         internal static bool FromLog(string line,out int hz,out string source)
         {
             hz=0;
             source=null;
-            if (line.IndexOf("PTT Off Split Off s.frequency:",StringComparison.Ordinal)>=0)
+            if (PttOff(line,out hz))
             {
-                var match=Release.Match(line);
                 source="JTDX PTT Off";
-                return match.Success && Int32.TryParse(match.Groups[1].Value,NumberStyles.None,
-                    CultureInfo.InvariantCulture,out hz) && hz>0;
+                return true;
             }
             if (line.IndexOf("ransmitting ",StringComparison.Ordinal)<0) return false;
             var tx=Transmit.Match(line);
