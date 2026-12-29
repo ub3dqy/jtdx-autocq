@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.80 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.81 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -303,15 +303,20 @@ The first call may wait if you enable automation during your own transmit period
 
 ### When the other station repeats its report
 
-Say you send RR73 and the other station sends its report again. AutoCQ sends another RR73. Each new report resets the retry counter. With the setting at 2, the first quiet receive period is followed by up to two extra retries, with a chance to reply after each.
+Say you send **-08**, receive **R-11** and reply with **RR73**. AutoCQ checks the next report addressed to you.
 
-A final 73, RR73 or RRR completes the exchange and the session continues. If another report arrives after the last retry, AutoCQ sends another sign-off and starts counting again.
+- Another **R-11** prompts AutoCQ to send **RR73** again.
+- A change to **R-09** prompts AutoCQ to repeat your **-08** once and listen for a reply. If another report comes in, AutoCQ returns to the sign-off. The status line and journal show the change.
+
+The same rule applies after 73 and RRR. AutoCQ compares the signed number in the message. The R prefix and fluctuations in the SNR column alone do not count as changes. If you sent a report with an R prefix, the repeat keeps it. AutoCQ needs a record of your transmitted report from this same contact.
+
+Each new report addressed to you resets the unanswered retry counter. With the setting at 2, the first quiet receive period is followed by up to two extra sign-offs, with a chance to reply after each. A final confirmation completes the exchange.
 
 Once you have sent RR73 or 73, a report to someone else leaves your pending retry and counter in place. AutoCQ waits for the remaining decodes in that period. If there is no reply to you, it repeats the sign-off within your limit. This applies to FT8 and FT4 in both normal operation and monitoring. A manual Halt Tx still stops transmission.
 
-AutoCQ counts retries using the messages JTDX reports sending. If JTDX sends a report in place of RR73 or skips a transmission, the count stays the same. After two consecutive misses, AutoCQ listens through the last reply period before moving to the next station, calling CQ or returning to receive in monitoring mode.
+Only sign-offs actually repeated after silence count toward the limit. Repeating your own report does not use a retry. If JTDX skips a transmission or substitutes a different message twice in a row, AutoCQ listens through the last reply period before moving to the next station, calling CQ or returning to receive in monitoring mode.
 
-![DL1AAA sends another report and the unanswered retry count returns to zero](docs/signoff-retry-demo.png)
+![DL1AAA changes the report from R-11 to R-09 and AutoCQ prepares to repeat -08](docs/signoff-retry-demo.png)
 
 ## 5. The station queue
 

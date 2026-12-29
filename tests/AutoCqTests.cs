@@ -2362,6 +2362,141 @@ class AutoCqTests
                             "Queue missed the first TX opportunity after final RX");
                     }
                 });
+                Run("A changed report after a sign-off earns one exact report replay and stays in the logged exchange", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (string operation in new[] { "CQ", "monitoring", "awards", "expeditions" })
+                    foreach (string signoff in new[] { "RR73", "RRR", "73" })
+                    foreach (string ours in new[] { "-08", "R+03" })
+                    {
+                        const string peer = "W1AW";
+                        bool monitoring = operation != "CQ";
+                        var engine = new AutoCqEngine { UseNativeSelection = true, DxccForCall = call => "UA" };
+                        engine.Options.MonitorEnabled = operation == "monitoring";
+                        engine.Options.MonitorCalls = new[] { peer };
+                        var notices = new List<string>();
+                        engine.Notice = notices.Add;
+                        RadioStatus radio = S(!monitoring, monitoring ? "" : peer); radio.Mode = mode;
+                        engine.OnStatus(radio, At);
+                        AwardSearch awards = null;
+                        if (operation == "awards")
+                        {
+                            var program = HamlogAward.Gunsmiths.Create();
+                            program.Selected = true;
+                            awards = new AwardSearch(new AwardCatalog { Programs = new List<AwardProgram> { program } },
+                                "K1ABC", "20m", mode, engine.DxccForCall);
+                        }
+                        var expeditions = operation == "expeditions"
+                            ? new ExpeditionSearch(new ExpeditionOptions(), new ExpeditionCatalog(), engine.DxccForCall) : null;
+                        engine.Start(At, awards, expeditions);
+                        if (monitoring)
+                        {
+                            engine.OnLine(ManualSelection(At.AddSeconds(1), peer), At.AddSeconds(1));
+                            radio = S(true, peer); radio.Mode = mode;
+                            engine.OnStatus(radio, At.AddSeconds(1.1));
+                        }
+                        double slot = mode == "FT4" ? 7.5 : 15;
+                        string marker = mode == "FT4" ? ":" : "~";
+                        Func<int, DateTime> time = n => At.AddSeconds(n * slot);
+                        Action<int, string> send = (n, payload) => {
+                            string line = Tx(time(n), peer, payload).Replace("FT8:", mode + ":");
+                            engine.OnLine(line, time(n));
+                            engine.OnLine(line.Replace("Transmitting", "Retransmitting"), time(n).AddMilliseconds(100));
+                        };
+                        Action<int, string> receive = (n, payload) => {
+                            var heard = time(n);
+                            var ready = time(n + 1).AddMilliseconds(-650);
+                            var d = D(heard, peer, payload); d.Mode = marker;
+                            engine.OnLine(Rx(heard, peer, payload + "    ^").Replace(" ~ ", " " + marker + " "), ready.AddMilliseconds(-20));
+                            engine.OnDecode(d, ready.AddMilliseconds(-10));
+                            Assert(!engine.RepeatFinal73, "The report enabled TX before decoding finished");
+                            engine.OnLine(DecodeFinished(ready), ready); engine.Tick(ready, true);
+                        };
+                        int finalStage = signoff == "73" ? 5 : 4;
+                        send(2, ours);
+                        receive(3, "R-11");
+                        send(4, signoff);
+                        engine.OnLine("QSO logged: " + peer, time(4).AddMilliseconds(150));
+                        receive(5, "R-11");
+                        Assert(engine.TerminalRepeatMessage == finalStage, "Identical report changed the sign-off");
+                        send(6, signoff);
+                        receive(7, "R-09");
+                        Assert(engine.ReportToRepeat == ours && engine.TerminalRepeatMessage == (ours == "-08" ? 2 : 3)
+                            && notices.Count(s => s.Contains("R-11") && s.Contains("R-09") && s.Contains(ours)) == 1,
+                            "Lost our actual report or processed the same change twice in " + mode);
+                        send(8, ours);
+                        Assert(engine.Awaiting73 && engine.ReportToRepeat == null && !engine.RepeatFinal73
+                            && engine.SilentTerminalRepeats == 0 && !notices.Any(s => s.Contains("Повтор не засчитан")),
+                            "The requested report became a missed sign-off");
+                        receive(9, "R-07");
+                        Assert(engine.TerminalRepeatMessage == finalStage, "Consecutive changes caused a report loop");
+                        send(10, signoff);
+                        receive(11, "73");
+                        Assert(engine.LoggedCount == 1 && engine.ConfirmedCount == 1 && engine.Missing73Count == 0
+                            && !engine.RepeatFinal73 && engine.Session.Contacts.Count == 1, "The replay split the QSO");
+                    }
+                });
+                Run("Halt and restart on the same station never carry over a report from an earlier contact", () => {
+                    List<string> commands;
+                    var engine = Active(out commands);
+                    engine.OnLine(Tx(At, "W1AW", "-18"), At);
+                    engine.OnDecode(D(At.AddSeconds(15), "W1AW", "R-11"), At.AddSeconds(29));
+                    engine.OnLine(Tx(At.AddSeconds(30), "W1AW", "RR73"), At.AddSeconds(30));
+                    engine.OnDecode(D(At.AddSeconds(45), "W1AW", "R-09"), At.AddSeconds(59));
+                    engine.Tick(At.AddSeconds(60), true);
+                    Assert(engine.ReportToRepeat == "-18", "No replay to cancel");
+                    engine.Stop("Stop", false);
+                    Assert(engine.ReportToRepeat == null, "Halt left a replay armed");
+                    engine.Start(At.AddSeconds(119));
+                    engine.OnLine(Tx(At.AddSeconds(120), "W1AW", "RR73"), At.AddSeconds(120));
+                    engine.OnDecode(D(At.AddSeconds(135), "W1AW", "R-07"), At.AddSeconds(149));
+                    engine.Tick(At.AddSeconds(150), true);
+                    Assert(engine.TerminalRepeatMessage == 4, "A new QSO replayed an old report");
+                });
+                Run("Only the addressed numeric value can trigger a report replay during an active reply window", () => {
+                    foreach (string wrong in new[] { "different sender", "different recipient", "old", "weak", "mode", "same value", "duplicate" })
+                    {
+                        List<string> commands;
+                        var engine = Active(out commands);
+                        engine.OnLine(Tx(At, "W1AW", "-12"), At);
+                        engine.OnLine(Rx(At.AddSeconds(15), "W1AW", "R-00"), At.AddSeconds(29));
+                        engine.OnLine(Tx(At.AddSeconds(30), "W1AW", "RR73"), At.AddSeconds(30));
+                        var claim = D(At.AddSeconds(wrong == "old" ? 15 : 45), wrong == "different sender" ? "W2ABC" : "W1AW",
+                            wrong == "same value" ? "+00" : "R-01");
+                        if (wrong == "different recipient") claim.Message = "W2ABC W1AW R-01";
+                        if (wrong == "mode") claim.Mode = ":";
+                        if (wrong == "weak") claim.LowConfidence = true;
+                        if (wrong == "duplicate") engine.OnDecode(D(At.AddSeconds(45), "W1AW", "R-00"), At.AddSeconds(58));
+                        engine.OnDecode(claim, At.AddSeconds(59));
+                        engine.Tick(At.AddSeconds(60), true);
+                        Assert(engine.TerminalRepeatMessage == 4 && engine.ReportToRepeat == null, "Incorrect replay for " + wrong);
+                    }
+                });
+                Run("A change on the first reply to RR73 can replay the report, and a late final cancels it", () => {
+                    foreach (bool final in new[] { true, false })
+                    {
+                        List<string> commands;
+                        var engine = Active(out commands);
+                        engine.OnLine(Tx(At, "W1AW", "+04"), At);
+                        engine.OnDecode(D(At.AddSeconds(15), "W1AW", "R-07"), At.AddSeconds(29));
+                        engine.OnLine(Tx(At.AddSeconds(30), "W1AW", "RR73"), At.AddSeconds(30));
+                        engine.OnDecode(D(At.AddSeconds(45), "W1AW", "R-08"), At.AddSeconds(59));
+                        if (final) engine.OnDecode(D(At.AddSeconds(45), "W1AW", "73"), At.AddSeconds(59.1));
+                        engine.Tick(At.AddSeconds(60), true);
+                        if (final)
+                        {
+                            Assert(!engine.RepeatFinal73 && engine.ConfirmedCount == 1, "A final left the replay armed");
+                            continue;
+                        }
+                        Assert(engine.ReportToRepeat == "+04", "The initial report was not remembered");
+                        engine.OnLine(Tx(At.AddSeconds(60), "W1AW", "+04"), At.AddSeconds(60));
+                        engine.Tick(At.AddSeconds(89), true);
+                        Assert(!engine.RepeatFinal73 && commands.Count == 0, "Reply period cut short");
+                        engine.Tick(At.AddSeconds(90), true);
+                        Assert(engine.TerminalRepeatMessage == 4, "Silence did not return to RR73");
+                        engine.OnLine(Tx(At.AddSeconds(90), "W1AW", "RR73"), At.AddSeconds(90));
+                        Assert(engine.SilentTerminalRepeats == 1, "The silent retry limit changed");
+                    }
+                });
                 Run("Repeated reports get another sign-off and restart the selected number of silent retries", () => {
                     foreach (string mode in new[] { "FT8", "FT4" })
                     foreach (int limit in new[] { 1, 2, 4, 20 })
@@ -2639,6 +2774,26 @@ class AutoCqTests
                             && engine.LoggedCount == 1 && engine.Missing73Count == (!reverse && (outcome == "missing" || outcome == "substituted") ? 1 : 0),
                             "The session dropped the next caller, or assigned the wrong QSO outcome");
                     }
+                });
+                Run("A changed report in the reply window after our 73 can recover the original R-report", () => {
+                    List<string> commands;
+                    var e = Active(out commands);
+                    e.OnDecode(D(At, "W1AW", "-11"), At.AddSeconds(14));
+                    e.OnLine(Tx(At.AddSeconds(15), "W1AW", "R+01"), At.AddSeconds(15));
+                    e.OnDecode(D(At.AddSeconds(30), "W1AW", "RR73"), At.AddSeconds(44));
+                    e.OnLine(Tx(At.AddSeconds(45), "W1AW", "73"), At.AddSeconds(45));
+                    e.OnLine("QSO logged: W1AW", At.AddSeconds(45.1));
+                    e.OnDecode(D(At.AddSeconds(60), "W1AW", "-08"), At.AddSeconds(74));
+                    e.Tick(At.AddSeconds(75), true);
+                    Assert(e.ReportToRepeat == "R+01" && e.TerminalRepeatMessage == 3, "Changed report lost after Tx5");
+                    e.OnLine(Tx(At.AddSeconds(75), "W1AW", "R+01"), At.AddSeconds(75));
+                    e.OnDecode(D(At.AddSeconds(90), "W1AW", "RR73"), At.AddSeconds(104));
+                    e.Tick(At.AddSeconds(105), true);
+                    Assert(e.TerminalRepeatMessage == 5, "Peer RR73 did not restore Tx5");
+                    e.OnLine(Tx(At.AddSeconds(105), "W1AW", "73"), At.AddSeconds(105));
+                    e.Tick(At.AddSeconds(135), true);
+                    Assert(commands.SequenceEqual(new[]{"HALT"}) && e.LoggedCount == 1 && e.ConfirmedCount == 1,
+                        "A replay after Tx5 duplicated the QSO or required another 73");
                 });
                 Run("Repeated addressed RR73 permits another 73 until a quiet reply period", () => {
                     List<string> c; AutoCqEngine e = Active(out c);

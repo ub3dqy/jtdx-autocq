@@ -149,6 +149,13 @@ cat_retry equ cat_watch + 16
 cat_dialog equ cat_watch + 24
 cat_state equ cat_watch + 32
 
+; Keep one exact outgoing report independently of the QSO log. Its numeric
+; value must match the companion's TX log before it can be used again.
+scoped_report equ cat_watch + 40
+saved_stage equ cat_watch + 44
+replayed equ cat_watch + 45
+saved_tx equ cat_watch + 48          ; up to 63 ASCII characters and NUL
+
 %macro state_load 2
     db %1
     dd %2 - ($ + 4)
@@ -607,10 +614,19 @@ control_packet:
     cmp al, 10                    ; scoped listen (10) or repeat (14). Only bit 4 allows PTT.
     jne .end
     mov al, [rcx+21]
-    sub al, 4
-    cmp al, 1
+    cmp al, 5
     ja .end
-    add al, 4
+    cmp al, 4
+    jae .scope
+    cmp al, 2
+    jb .end
+    test byte [rcx+20], 4          ; Tx2/3 are never listen-only commands
+    jz .end
+    cmp edx, 37                    ; at least three DX characters and +/-nn
+    jb .end
+    cmp edx, 50                    ; native report cache allows up to 16 DX characters
+    ja .end
+    sub edx, 3
     jmp .scope
 .retry_hold:
     test al, 2                   ; held DX must be part of an active session
@@ -627,6 +643,14 @@ control_packet:
     cmp r8b, '8'
     jne .end
 .store_scope:
+    cmp al, 2
+    jb .store_stage
+    cmp al, 3
+    ja .store_stage
+    mov r9d, [rcx+rdx-1]
+    shr r9d, 8
+    mov [rel scoped_report], r9d   ; comparison only, never used for TX text
+.store_stage:
     mov [rel scoped_tx_message], al
     mov [rel scoped_tx_mode], r8b
     mov rax, [rcx+23]
@@ -673,7 +697,12 @@ renew_return:
 .new_session:
     inc dword [rel report_epoch]
     mov qword [rel last_report], 0
+    mov byte [rel replayed], 0
 .update:
+    test cl, 8
+    jnz .keep_exchange
+    mov byte [rel replayed], 0
+.keep_exchange:
     add rax, 2500
     lea rdx, [rel lease_expiry]
     mov [rdx], rax
@@ -958,6 +987,15 @@ second_recent_log_gate:
     test al, al
     jz 0x140110de9              ; continue with the previous-message check
 check_recent_exchange:
+    ; A report replay can change JTDX's history timestamps. The next
+    ; sign-off still belongs to this same, already logged contact.
+    cmp byte [rel replayed], 0
+    je .ordinary
+    test byte [rel lease_flags], 8
+    jz .ordinary
+    require_tx_scope .ordinary
+    jmp .duplicate
+.ordinary:
     cmp byte [rbx+0x68b], 0     ; Hound/DXpedition
     jne .duplicate
     mov rax, [rbx+0x2ae8]       ; mode QString
@@ -1040,6 +1078,15 @@ new_exchange_end:
 remember_roger_report:
     jmp remember_report
 remember_report:
+    ; Do not seed the next contact's log with a report already used here.
+    cmp byte [rel replayed], 0
+    je .record
+    test byte [rel lease_flags], 8
+    jz .record
+    require_tx_scope .record
+    jmp 0x14010e873
+.record:
+    mov byte [rel replayed], 0
     mov rcx, rbx
     xor edx, edx                ; record a report
     call track_report
@@ -1229,6 +1276,48 @@ track_report:
     mov eax, [rsp+0x54]
     mov [r8+12], eax
     mov [rel last_report], r8
+    ; m_currentMessage has already passed JTDX's own-call and report
+    ; checks and our exact DX comparison above. Ignore trailing padding.
+    mov byte [rel saved_stage], 0
+    mov rcx, [rsp+0x20]
+    mov rcx, [rcx+0x628]
+    mov edx, [rcx+4]
+    add rcx, [rcx+16]
+    lea r9, [rel saved_tx]
+    xor eax, eax
+.copy_tx:
+    cmp eax, edx
+    jae .trim_tx
+    cmp eax, 63
+    jae .done
+    movzx r10d, word [rcx+rax*2]
+    cmp r10d, ' '
+    jb .done
+    cmp r10d, '~'
+    ja .done
+    mov [r9+rax], r10b
+    inc eax
+    jmp .copy_tx
+.trim_tx:
+    cmp eax, 9
+    jb .done
+    cmp byte [r9+rax-1], ' '
+    jne .check_payload
+    dec eax
+    jmp .trim_tx
+.check_payload:
+    mov byte [r9+rax], 0
+    mov edx, [r9+rax-3]
+    cmp edx, [r8+12]
+    jne .done
+    mov dl, 2
+    cmp byte [r9+rax-4], ' '
+    je .remember_stage
+    cmp word [r9+rax-5], ' R'
+    jne .done
+    inc dl
+.remember_stage:
+    mov [rel saved_stage], dl
     jmp .done
 .log_report:
     mov rdx, [rsp+0x30]
@@ -1377,7 +1466,7 @@ auto_counter_reason: db 'AutoCQ, counter triggered ', 0
 s73_reason: db 'S73, none received ', 0
 ; guiUpdate can choose the TX stage and read the selected text on
 ; separate paths. Protect both, as the text path can bypass the stage choice.
-%macro restore_signoff 0
+%macro restore_signoff 1
     test byte [rel lease_flags], 4
     jz %%done
     cmp byte [rbx+0x2e45], 0       ; Tune
@@ -1385,24 +1474,69 @@ s73_reason: db 'S73, none received ', 0
     require_tx_scope %%done
     mov edx, [rbx+0x4f4]
     sub edx, 1
+    movzx eax, byte [rel scoped_tx_message]
+    cmp eax, 4
+    jb %%report
     cmp edx, 2                    ; Tx1 through Tx3
     jbe %%restore
     cmp edx, 6                    ; generated Tx7 from the second TX tab
     jne %%done
 %%restore:
-    movzx eax, byte [rel scoped_tx_message]
     mov [rbx+0x4f4], eax
+    jmp %%done
+%%report:
+    cmp edx, 4                    ; Tx1 through Tx5, or generated Tx7
+    jbe %%verify
+    cmp edx, 6
+    jne %%done
+%%verify:
+    cmp al, [rel saved_stage]
+    jne %%done
+    mov r10, [rel last_report]    ; cleared on every new session
+    test r10, r10
+    jz %%done
+    mov edx, [rel scoped_report]
+    cmp edx, [r10+12]
+    jne %%done
+    mov rdx, [rel scoped_tx_frequency]
+    cmp rdx, [r10+16]
+    jne %%done
+    movzx edx, byte [rel scoped_tx_mode]
+    cmp dx, [r10+26]
+    jne %%done
+    mov ecx, [rel scoped_tx_length]
+    cmp cx, [r10+24]
+    jne %%done
+    lea r8, [rel scoped_tx_call]
+%%compare:
+    dec ecx
+    movzx edx, byte [r8+rcx]
+    cmp dx, [r10+rcx*2+32]
+    jne %%done
+    test ecx, ecx
+    jnz %%compare
+    mov [rbx+0x4f4], eax
+%if %1
+    ; Supply the saved text to the normal Tx2/Tx3 QString path, without
+    ; editing the user's message fields or re-sampling the received SNR.
+    lea r15, [rsp+0x190]
+    mov rcx, rsi
+    lea rdx, [rel saved_tx]
+    call qstring_from_c
+    mov byte [rel replayed], 1
+    jmp 0x1401112bf
+%endif
 %%done:
 %endmacro
 
 restore_terminal_tx:
-    restore_signoff
+    restore_signoff 0
     cmp dword [rbx+0x4f4], 6
     ja 0x14010d930
     jmp 0x14010e9f2
 
 restore_terminal_text:
-    restore_signoff
+    restore_signoff 1
     cmp dword [rbx+0x4f4], 8
     ja 0x140112c90
     jmp 0x14010eb38

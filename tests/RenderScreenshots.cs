@@ -281,14 +281,26 @@ static class RenderScreenshots
             DateTime rx = tx.AddSeconds(15);
             DateTime decoded = tx.AddSeconds(29.5);
             Invoke(form, "SetDemoStatus", true, false, "DL1AAA", true);
-            engine.Start(tx);
+            engine.Start(tx.AddSeconds(-60));
+            engine.OnLine(tx.AddSeconds(-60).ToString("yyyyMMdd_HHmmss") + ".000(0) Transmitting 14.074 MHz + 1500Hz FT8: DL1AAA K1ABC -08", tx.AddSeconds(-60));
+            engine.OnLine(tx.AddSeconds(-45).ToString("yyyyMMdd_HHmmss") + " -08 0.1 1500 ~ K1ABC DL1AAA R-11", tx.AddSeconds(-31));
+            engine.OnLine(tx.AddSeconds(-30).ToString("yyyyMMdd_HHmmss") + ".000(0) Transmitting 14.074 MHz + 1500Hz FT8: DL1AAA K1ABC RR73", tx.AddSeconds(-30));
+            engine.OnLine("QSO logged: DL1AAA", tx.AddSeconds(-29.9));
+            engine.OnLine(tx.AddSeconds(-15).ToString("yyyyMMdd_HHmmss") + " -03 0.1 1500 ~ K1ABC DL1AAA R-11", tx.AddSeconds(-1));
+            engine.Tick(tx, true);
             engine.OnLine(tx.ToString("yyyyMMdd_HHmmss") + ".000(0) Transmitting 14.074 MHz + 1500Hz FT8: DL1AAA K1ABC RR73", tx);
-            engine.OnLine(rx.ToString("yyyyMMdd_HHmmss") + " -15 0.1 1500 ~ K1ABC DL1AAA R+00", decoded);
+            engine.OnLine(rx.ToString("yyyyMMdd_HHmmss") + " -17 0.1 1500 ~ K1ABC DL1AAA R-09   ^", decoded);
             engine.OnLine(decoded.ToString("yyyyMMdd_HHmmss.fff") + "(0)  Decoding finished", decoded);
             engine.Tick(decoded, true);
             if (!engine.RepeatFinal73 || engine.SilentTerminalRepeats != 0)
                 throw new Exception("The new report did not leave the quiet-retry count at zero.");
             Invoke(form, "UpdateUi");
+            if (!((Label)Field(form, "status")).Text.Contains("-08") || !((TextBox)Field(form, "journal")).Text.Contains("R-09"))
+                throw new Exception("The new report and original reply are missing from the form.");
+            var journal = (TextBox)Field(form, "journal");
+            journal.CreateControl();
+            journal.SelectionStart = journal.TextLength;
+            journal.ScrollToCaret();
             Save(form, Path.Combine(directory, "signoff-retry-demo.png"));
         }
         if (sequencingOnly) return;

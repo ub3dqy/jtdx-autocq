@@ -178,7 +178,7 @@ static class TestNativeQueue
         const long day = 86400000L;
         const long utcMidnight = 20000L * day;
         IntPtr qt = LoadLibraryEx(Path.Combine(dllDirectory, "Qt5Core.dll"), IntPtr.Zero, 8);
-        IntPtr fixture = VirtualAlloc(IntPtr.Zero, (UIntPtr)(codeRva + StubCodeBytes), 0x3000, 0x04);
+        IntPtr fixture = VirtualAlloc(IntPtr.Zero, (UIntPtr)(codeRva + StubCodeBytes + 0x1000), 0x3000, 0x04);
         IntPtr window = VirtualAlloc(IntPtr.Zero, (UIntPtr)0x4000, 0x3000, 0x04);
         try
         {
@@ -211,6 +211,7 @@ static class TestNativeQueue
             WriteCode(fixture, 0x12be80, new byte[] { 0x8b, 0x01, 0x41, 0x89, 0x00, 0x8b, 0x41, 0x04, 0xc3 });
             WriteCode(fixture, 0x2d91f0, new byte[] { 0xc3 });
             WriteCode(fixture, 0x1100, new byte[] { 0x48, 0x8b, 0x01, 0xc3 });
+            WriteCode(fixture, 0x1120, new byte[] { 0xb8, 0xe8, 0x03, 0, 0, 0xc3 }); // tick = 1000
             Marshal.WriteIntPtr(fixture, 0x2c1e378, IntPtr.Add(fixture, 0x1100));
             Marshal.WriteIntPtr(fixture, 0x2c1c8c0, Find(qt, "_ZN10QArrayData11shared_nullE"));
             uint prior;
@@ -244,6 +245,16 @@ static class TestNativeQueue
             Marshal.WriteIntPtr(window, 0x6c0, call);
             Marshal.WriteIntPtr(window, 0x6c8, different);
             Check(gate(window, equals) == 1, "A new exchange reaches logging with the immediately previous call");
+            int stateRva = codeRva + StubCodeBytes;
+            Marshal.WriteIntPtr(fixture, stateRva + 8, IntPtr.Add(fixture, 0x1120));
+            Control control = Function<Control>(IntPtr.Add(fixture, codeRva + Marshal.ReadInt32(image, codeRva + 12 * 4)));
+            var scope = new JtdxAutoCq.RadioStatus { Mode = "FT8", DxCall = "W1AW", Frequency = 14074000 };
+            Marshal.WriteInt64(window, StatusDial, (long)scope.Frequency);
+            Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 3, true, true, true, true, 4, scope));
+            Marshal.WriteByte(fixture, stateRva + 0xd00 + 45, 1);
+            Check(gate(window, equals) == 0, "A replayed report cannot make this sign-off log a second QSO");
+            Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 3, true, true));
+            Check(gate(window, equals) == 1, "Leaving the sign-off window restores ordinary QSO logging");
             Marshal.WriteInt64(window, lastLogged, utcMidnight + 30185000);
             Check(gate(window, equals) == 0, "After logging the new exchange, retransmission cannot log it again");
 
@@ -301,6 +312,24 @@ static class TestNativeQueue
             WriteCode(fixture, rogerEntry, guiFrame);
             WriteJump(fixture, rogerEntry + guiFrame.Length, rogerSite);
             WriteCode(fixture, reportReturn, new byte[] { 0x48, 0x83, 0xc4, 0x20, 0x5b, 0xc3 });
+            const int stageEntry = 0x1200, textEntry = 0x1240;
+            WriteCode(fixture, stageEntry, guiFrame);
+            WriteJump(fixture, stageEntry + guiFrame.Length, codeRva + Marshal.ReadInt32(image, codeRva + 47 * 4));
+            WriteCode(fixture, 0x10e9f2, Decision(1));
+            WriteCode(fixture, 0x10d930, Decision(2));
+            // guiUpdate retrieves the chosen text into a temporary QString in
+            // rsi. Capture it before the standard JTDX encoding step.
+            byte[] textFrame = {
+                0x53, 0x56, 0x41, 0x57,             // save rbx, rsi, r15
+                0x48, 0x81, 0xec, 0xe0, 1, 0, 0,    // original local space
+                0x48, 0x89, 0xcb, 0x48, 0x89, 0xd6  // window and output
+            };
+            byte[] textDone = { 0x48, 0x81, 0xc4, 0xe0, 1, 0, 0, 0x41, 0x5f, 0x5e, 0x5b, 0xc3 };
+            WriteCode(fixture, textEntry, textFrame);
+            WriteJump(fixture, textEntry + textFrame.Length, codeRva + Marshal.ReadInt32(image, codeRva + 48 * 4));
+            WriteCode(fixture, 0x1112bf, textDone);
+            WriteCode(fixture, 0x10eb38, textDone);
+            WriteCode(fixture, 0x112c90, textDone);
             byte[] frame = {
                 0x41, 0x56, 0x57,                   // push r14; push rdi
                 0x48, 0x81, 0xec, 0xc8, 0, 0, 0,   // sub rsp, 0xc8
@@ -373,7 +402,7 @@ static class TestNativeQueue
             Action<string, string, long, bool> transmitted = (call, report, ms, roger) => {
                 staticQString(dx, call);
                 staticQString(sent, report);
-                staticQString(lastTx, call + " K1ABC " + (roger ? "R" : "") + report);
+                staticQString(lastTx, (call + " K1ABC " + (roger ? "R" : "") + report).PadRight(37));
                 Marshal.WriteInt64(clock, utcMidnight + ms);
                 if (roger) rememberRoger(window);
                 else remember(window);
@@ -445,6 +474,62 @@ static class TestNativeQueue
             Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 3, false, true));
             Check(expired && recorded("W2ABC", 86790000, 0, 10).Equals(native),
                 "An expired lease and a newly armed session cannot reuse the previous exchange");
+            NativeDecision chooseStage = Function<NativeDecision>(IntPtr.Add(fixture, stageEntry));
+            UiText chooseText = Function<UiText>(IntPtr.Add(fixture, textEntry));
+            UiAction destroy = Function<UiAction>(IntPtr.Add(fixture, 0x2d91f0));
+            IntPtr output = IntPtr.Add(window, 0x3380);
+            Func<int, int, string> select = (stage, expected) => {
+                Marshal.WriteInt32(window, 0x4f4, stage);
+                chooseStage(window);
+                if (Marshal.ReadInt32(window, 0x4f4) != expected) throw new Exception("Unexpected report replay stage");
+                Marshal.WriteInt32(window, 0x4f4, stage); // test both paths independently
+                Marshal.WriteIntPtr(output, IntPtr.Zero);
+                chooseText(window, output);
+                if (Marshal.ReadInt32(window, 0x4f4) != expected) throw new Exception("Unexpected report replay text stage");
+                if (Marshal.ReadIntPtr(output) == IntPtr.Zero) return null;
+                string text = QtString(output);
+                destroy(output);
+                return text;
+            };
+            foreach (string digital in new[] { "FT8", "FT4" })
+            foreach (int stage in new[] { 2, 3 })
+            {
+                staticQString(mode, digital);
+                string original = stage == 2 ? "-08" : "R+03";
+                var radio = new JtdxAutoCq.RadioStatus { Mode = digital, Frequency = (ulong)fortyMetres, DxCall = "W2ABC" };
+                Func<string, byte[]> grant = value => JtdxAutoCq.QtPacket.HoldNativeSelection(
+                    "JTDX", 3, true, true, true, true, stage, radio, originalReport: value);
+                string exact = "W2ABC K1ABC " + original;
+                Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 3, true, true));
+                transmitted("W2ABC", original.Substring(original.Length - 3), 86820000, stage == 3);
+                recorded("W2ABC", 86850000, 0, 10);
+                staticQString(lastTx, "W2ABC K1ABC RR73");
+                staticQString(sent, "-17");
+                Send(control, grant(original));
+                Check(select(4, stage) == exact && select(5, stage) == exact && select(7, stage) == exact
+                    && select(2, stage) == exact && select(3, stage) == exact,
+                    digital + " reuses the actual " + original + " text even after logging and a new SNR");
+                Check(select(6, 6) == null && select(8, 8) == null, "A report replay cannot replace CQ or free text");
+                Marshal.WriteByte(window, 0x2e45, 1);
+                Check(select(4, 4) == null, "A report replay leaves Tune alone");
+                Marshal.WriteByte(window, 0x2e45, 0);
+                Marshal.WriteInt64(window, StatusDial, fortyMetres + 1);
+                Check(select(4, 4) == null, "A retune cancels report replay");
+                Marshal.WriteInt64(window, StatusDial, fortyMetres);
+                staticQString(dx, "W2ABD");
+                radio.DxCall = "W2ABD";
+                Send(control, grant(original));
+                Check(select(4, 4) == null, "Another station cannot borrow a report from this session");
+                staticQString(dx, "W2ABC");
+                radio.DxCall = "W2ABC";
+                Send(control, grant(stage == 2 ? "-07" : "R-07"));
+                Check(select(4, 4) == null, "The requested sign and digits must match the station's copy");
+                Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 3, true, true, true, false, 4, radio));
+                Check(select(4, 4) == null, "Listening revokes the report replay");
+                Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 3, false));
+                Send(control, grant(original));
+                Check(select(4, 4) == null, "A new session cannot replay a previous QSO");
+            }
             reset(saved, history);
         }
         finally

@@ -5,8 +5,8 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 
 const expectedSha = '6b6718432edb55b3e3c8a5b884522bdc5ef5e466bf074e9dac09cc0b64ce399c';
-const expectedStubSha = '7e90226d84342f4296d05b9fb68bf7290e0f8c97e8e7998c6483c016c874201e';
-const expectedOutputSha = '5c6a29e59dfbd507831dcdcbafc5b42594039ed2563d851acb42734fb440dab8';
+const expectedStubSha = 'bfffdf5df21a9761e4178898fda8fbcd9bacc6b94ce27ff8e22865a846456949';
+const expectedOutputSha = 'caf8501218d86deb59cc6c46c1b9d12117cf7b2f1f8f2bbc2d2fd9b43d53eea7';
 const [originalPath, stubPath, outputPath] = process.argv.slice(2);
 const sha = data => createHash('sha256').update(data).digest('hex');
 const align = (n, a) => Math.ceil(n / a) * a;

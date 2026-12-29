@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.80.0")]
-[assembly: AssemblyFileVersion("0.9.80.0")]
+[assembly: AssemblyVersion("0.9.81.0")]
+[assembly: AssemblyFileVersion("0.9.81.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.80";
+        const string ModuleVersion = "0.9.81";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -493,6 +493,8 @@ namespace JtdxAutoCq
                 OpenGuide("ic7300-protection","защита-передачи-ic-7300");
             else if (engine.WaitingForTuneRx)
                 OpenGuide("after-tune","после-настр-tx-в-jtdx");
+            else if (engine.ListenAfterFinal73)
+                OpenGuide("repeated-report", "если-корреспондент-повторяет-рапорт");
             else if (lists.SelectedIndex == 0 && engine.Waiting.Rows.Any(row => row.PauseReason == CallerQueue.Busy))
                 OpenGuide("caller-queue", "5-очередь-кого-вызовет-программа");
             else OpenGuide(false);
@@ -1063,7 +1065,8 @@ namespace JtdxAutoCq
             if (hold == selectionHeld && active == managedSession && listen == listenAfter73 && repeat == repeatFinal73
                 && repeatTerminalMessage == repeatMessage && repeatTerminalCall == repeatCall && heldRetryCall == retryCall
                 && (!active || now < nextSelectionPacket)) return;
-            Send(QtPacket.HoldNativeSelection(clientId, schema, hold, active, listen, repeat, repeatMessage, engine.Status, retryCall));
+            Send(QtPacket.HoldNativeSelection(clientId, schema, hold, active, listen, repeat, repeatMessage, engine.Status, retryCall,
+                engine.ReportToRepeat));
             selectionHeld = hold;
             managedSession = active;
             listenAfter73 = listen;
@@ -1208,7 +1211,9 @@ namespace JtdxAutoCq
                 : !demo && jtdxPresent ? "Для изменения числа повторов 73 и вызовов закройте JTDX. Остальные поля доступны."
                 : "Задайте число повторов 73 и вызовов перед подготовкой JTDX.";
             if (!trip) status.ForeColor = engine.Armed ? Teal : Slate;
-            if (!trip && engine.Awaiting73)
+            if (!trip && engine.ReportToRepeat != null)
+                status.Text = engine.ReportChangeNotice;
+            else if (!trip && engine.Awaiting73)
                 status.Text = "Ожидаю 73 от " + engine.WaitingCall + ". Повторов без ответа — "
                     + engine.SilentTerminalRepeats + " из " + engine.Options.Wait73Periods + ".";
             bool connected = demo || client != null && (DateTime.UtcNow - lastSeen).TotalSeconds < 35;

@@ -11,7 +11,7 @@ You could let it work for an hour, answering callers and looking for another sta
 ## What AutoCQ can do
 
 - **Continue after each QSO.** Answer callers, return to CQ and alternate CQ with calling another station.
-- **Finish the exchange.** AutoCQ repeats the sign-off for each new report addressed to you. A report to someone else leaves your pending RR73 retry in place. Only sign-off retries that JTDX sends while you receive no reply count toward your limit.
+- **Finish the exchange.** If the other station repeats the same report after your RR73 or 73, AutoCQ repeats the sign-off. If the number changes, AutoCQ sends your own report from this contact once more. Reports to other operators do not affect your reply.
 - **Work to a timer.** Finish the current contact and handle available queued callers when time runs out.
 - **Follow your preferences.** Prioritize selected DXCC entities, skip excluded entities and answer new stations first when several call together.
 - **Keep a queue.** If a waiting caller sends a report to another operator, AutoCQ saves the caller’s place and tries again later. [How the queue works](USER-GUIDE.en.md#5-the-station-queue).

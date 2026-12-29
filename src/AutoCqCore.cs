@@ -111,18 +111,22 @@ namespace JtdxAutoCq
         }
         public static byte[] HoldNativeSelection(string id, uint schema, bool hold, bool managedSession = false,
             bool listenAfter73 = false, bool repeatFinal73 = false, int repeatMessage = 0, RadioStatus radio = null,
-            string holdRetryForCall = null)
+            string holdRetryForCall = null, string originalReport = null)
         {
             using (QtWriter w = new QtWriter(53, id, schema))
             {
                 int flags = (hold ? 1 : 0) | (managedSession ? 2 : 0);
                 if (managedSession && listenAfter73) flags |= 8 | (repeatFinal73 ? 4 : 0);
                 bool holdRetry = managedSession && !listenAfter73 && holdRetryForCall != null;
+                bool replay = (flags & 4) != 0 && (repeatMessage == 2 || repeatMessage == 3);
+                bool validReport = replay && originalReport != null && AutoCqEngine.IsReport(originalReport)
+                    && originalReport.Length == repeatMessage + 1;
                 string call = null;
                 if (radio != null && (radio.Mode == "FT8" || radio.Mode == "FT4")
-                    && (holdRetry || (flags & 8) != 0 && (repeatMessage == 4 || repeatMessage == 5)))
+                    && (holdRetry || validReport || (flags & 8) != 0 && (repeatMessage == 4 || repeatMessage == 5)))
                     call = Callsign.Parse(holdRetry ? holdRetryForCall : radio.DxCall);
-                bool scoped = call != null && call.Length <= 24;
+                bool scoped = call != null && call.Length <= (replay ? 16 : 24);
+                if (replay && !scoped) flags &= ~4;
                 if (holdRetry && scoped) flags |= 16;
                 w.Byte((byte)flags);
                 if (scoped)
@@ -131,6 +135,9 @@ namespace JtdxAutoCq
                     w.Byte((byte)radio.Mode[2]);
                     w.U64(radio.Frequency);
                     foreach (char letter in call) w.Byte((byte)letter);
+                    // This suffix is a check against JTDX's own copy of the transmitted message.
+                    if (validReport)
+                        foreach (char c in originalReport.Substring(originalReport.Length - 3)) w.Byte((byte)c);
                 }
                 return w.Bytes();
             }
@@ -239,9 +246,15 @@ namespace JtdxAutoCq
             get
             {
                 if (!RepeatFinal73) return 0;
+                if (ReportToRepeat != null) return sentReport.StartsWith("R", StringComparison.Ordinal) ? 3 : 2;
                 return sentTerminalAcknowledgement ? 4 : 5;
             }
         }
+        internal string ReportToRepeat
+        {
+            get { return RepeatFinal73 && terminalRepeatSlot == reportReplySlot ? sentReport : null; }
+        }
+        internal string ReportChangeNotice { get; private set; }
         // While decoding the reply, identify the sign-off that is already on
         // air. This scoped listen packet does NOT grant permission to repeat.
         // Only FinishTerminal can grant that permission after the whole slot.
@@ -293,6 +306,9 @@ namespace JtdxAutoCq
         DateTime? lastTerminalAttemptSlot;
         bool terminalHaltRequested, sentTerminalAcknowledgement;
         bool terminalReportReceived;
+        string reportPeer, sentReport, receivedReport;
+        long receivedReportSlot;
+        DateTime? reportReplySlot;
         int silentTerminalRepeats;
         const int MaxConsecutiveMissedTerminalRepeats = 2;
         int missedTerminalRepeats;
@@ -338,7 +354,7 @@ namespace JtdxAutoCq
         static readonly Regex BusyTargetHalt = new Regex(@"^Halt Tx triggered at (?:RX|TX):\s*readFromStdout, not owner of the frequency or reply to other(?:\s|$)", RegexOptions.CultureInvariant);
         static readonly Regex DxClearedAtRetryLimit = new Regex(@"\bDX Call (\S+) cleared, (?:RCQ/SCALL/SREPORT|RCALL/SREPORT|RREPORT/SRREPORT) count reached\s*$",
             RegexOptions.CultureInvariant);
-        static readonly Regex Report = new Regex(@"^R?[+-]\d{2}$", RegexOptions.CultureInvariant);
+        static readonly Regex Report = new Regex(@"^R?[+-][0-9]{2}$", RegexOptions.CultureInvariant);
         internal static bool IsReport(string payload) { return Report.IsMatch(payload); }
         static readonly Regex Grid = new Regex(@"^[A-R]{2}\d{2}(?:[A-X]{2})?$", RegexOptions.CultureInvariant);
         public bool Pending { get { return pending; } }
@@ -862,7 +878,7 @@ namespace JtdxAutoCq
                 if (Monitoring && CleanCall(call) != selectedQueuedCall && CleanCall(call) != waitingCall) return;
                 if (Awaiting73 && now < waitUntil && CleanCall(call) != waitingCall)
                 { Stop("Записана другая связь до окончания ожидания 73. Автомат выключен.", true); return; }
-                if (call.Length > 0 && (call != loggedCall || (now - loggedAt).TotalSeconds > 120))
+                if (call.Length > 0 && (call != loggedCall || (waitingCall != CleanCall(call) && (now - loggedAt).TotalSeconds > 120)))
                 {
                     sentAcknowledgedReports.Remove(CleanCall(call));
                     loggedCall = call; loggedAt = now; LoggedCount++;
@@ -1055,6 +1071,7 @@ namespace JtdxAutoCq
         }
         void ResetContact(string previousCall = null)
         {
+            ResetReports(null);
             sessionContact = null;
             waitingCall = null; received73 = false; missing73Recorded = false; terminalRadioTime = null;
             receivedFinalAt = null;
@@ -1246,6 +1263,14 @@ namespace JtdxAutoCq
         {
             hunting = false; ResetCqRound(); expectedPeriod = CallerQueue.ReplyFirst(next.Decode, sessionMode);
             replyTarget = selectedQueuedCall = lastContact = next.Call;
+            string[] words = Words(next.Decode.Message);
+            if (!next.Decode.LowConfidence && words.Length >= 3 && Report.IsMatch(words[2])
+                && CleanCall(words[0]) == CleanCall(Status.DeCall) && CleanCall(words[1]) == next.Call)
+            {
+                ResetReports(next.Call);
+                receivedReport = words[2];
+                receivedReportSlot = SlotNumber(next.LastHeardUtc);
+            }
             if (Monitoring) incomingMonitorCall = next.Call;
             if (CallerQueue.IsAcknowledgement(next.Decode))
             {
@@ -1293,6 +1318,15 @@ namespace JtdxAutoCq
             Notice("Жду 73 от " + peer + ". Повторов без ответа — " + sessionWaitPeriods + ".");
         }
 
+        void ResetReports(string peer)
+        {
+            reportPeer = peer;
+            sentReport = receivedReport = null;
+            receivedReportSlot = -1;
+            reportReplySlot = null;
+            ReportChangeNotice = null;
+        }
+
         void TerminalTransmitted(string peer, DateTime now, DateTime? radioTime, bool acknowledgement)
         {
             if (waitingCall != peer)
@@ -1305,7 +1339,8 @@ namespace JtdxAutoCq
             }
             BeginWaiting(peer, now, radioTime);
             DateTime slot = SlotStart(SlotNumber(radioTime ?? now));
-            if (lastTerminalSlot.HasValue && slot < lastTerminalSlot.Value) return;
+            if (lastTerminalAttemptSlot.HasValue && slot < lastTerminalAttemptSlot.Value) return;
+            if (reportPeer != peer) ResetReports(peer);
             sentTerminalAcknowledgement = acknowledgement;
             if (lastTerminalSlot == slot) return;
             bool repeat = lastTerminalSlot.HasValue;
@@ -1313,6 +1348,7 @@ namespace JtdxAutoCq
             if (!lastTerminalAttemptSlot.HasValue || lastTerminalAttemptSlot.Value < slot)
                 lastTerminalAttemptSlot = slot;
             terminalRepeatSlot = null;
+            reportReplySlot = null;
             missedTerminalRepeats = 0;
             if (!firstTerminalSlot.HasValue) firstTerminalSlot = slot;
             if (reverse73 || received73) return;
@@ -1337,6 +1373,7 @@ namespace JtdxAutoCq
             DateTime lastMissed = slot.AddTicks(elapsedCycles * cycle.Ticks);
             lastTerminalAttemptSlot = lastMissed;
             terminalRepeatSlot = null;
+            reportReplySlot = null;
             bool exhausted = ++missedTerminalRepeats >= MaxConsecutiveMissedTerminalRepeats;
             if (reverse73 || exhausted)
             {
@@ -1434,14 +1471,31 @@ namespace JtdxAutoCq
             }
             else if (peer == waitingCall && (Awaiting73 || reverseNeedsReply) && Report.IsMatch(payload))
             {
-                // Revoke the grant immediately. A report needs a reply window but
-                // cannot use a sign-off retry or start a new initial-call sequence.
                 DateTime slot = SlotStart(SlotNumber(radioTime ?? now));
+                if (terminalRepeatSlot == slot && reportReplySlot == slot && sentReport == payload)
+                {
+                    // This was an intentional reply within the same QSO. Wait a full
+                    // receive window before allowing another sign-off.
+                    lastTerminalAttemptSlot = slot;
+                    terminalRepeatSlot = reportReplySlot = null;
+                    terminalReportReceived = false;
+                    missedTerminalRepeats = 0;
+                    if (reverse73)
+                    {
+                        reverseNeedsReply = false;
+                        waitUntil = slot.AddTicks(2 * SlotDuration.Ticks);
+                    }
+                    else SetTerminalDeadline(slot);
+                    Notice("Повторил свой рапорт " + payload + " для " + peer + ". Жду ответ.");
+                    return;
+                }
                 if (terminalRepeatSlot == slot || (reverseNeedsReply && waitUntil == slot))
                     MissTerminalRepeat(slot, now, substituted: true);
             }
             else if (callsignPair || Report.IsMatch(payload) || Grid.IsMatch(payload))
             {
+                if (reportPeer != peer) ResetReports(peer);
+                if (Report.IsMatch(payload)) sentReport = payload;
                 if (attemptCall != peer)
                 {
                     attemptCall = peer; initialTransmissions = 0; attemptAnswered = false; lastInitialSlot = -1; callLimitExceeded = false;
@@ -1504,6 +1558,54 @@ namespace JtdxAutoCq
             if (row != null && heard > row.PausedUtc) Waiting.ResumeBusy(row);
         }
 
+        // The R acknowledges receipt. Compare the signed value in the message,
+        // independently of the SNR measured locally for this particular decode.
+        static int ReportValue(string report)
+        { return Int32.Parse(report.Substring(report.Length - 3), CultureInfo.InvariantCulture); }
+
+        void ObserveReport(string peer, string payload, DateTime heard)
+        {
+            long slot = SlotNumber(heard);
+            if (!lastTerminalSlot.HasValue)
+            {
+                if (peer != (waitingCall ?? selectedQueuedCall ?? attemptCall ?? CleanCall(Status.DxCall))) return;
+                if (reportPeer != peer) ResetReports(peer);
+                if (slot <= receivedReportSlot || slot <= lastInitialSlot) return;
+                receivedReport = payload;
+                receivedReportSlot = slot;
+                return;
+            }
+            // After our reply to RR73, the QSO is already confirmed. Only the
+            // still-open reply window can accept a change to an earlier report.
+            if (reverse73 && (receivedFinalAt.HasValue || reverseNeedsReply || sentReport == null
+                || receivedReport == null || missedTerminalRepeats >= MaxConsecutiveMissedTerminalRepeats)) return;
+            if ((!Awaiting73 && !reverse73) || peer != waitingCall || slot <= receivedReportSlot
+                || slot != SlotNumber(lastTerminalAttemptSlot.Value) + 1) return;
+
+            string previous = receivedReport;
+            receivedReport = payload;
+            receivedReportSlot = slot;
+            terminalReportReceived = true;
+            silentTerminalRepeats = 0;
+            DateTime nextTx = SlotStart(slot + 1);
+            if (reverse73)
+            {
+                reverseNeedsReply = true;
+                waitUntil = nextTx;
+            }
+            else waitUntil = nextTx.AddTicks(2 * SlotDuration.Ticks * (sessionWaitPeriods + 1));
+            // After a replay the next reply goes back to the sign-off stage,
+            // even if the other operator changes the report yet again.
+            if (sentReport != null && previous != null && lastTerminalAttemptSlot == lastTerminalSlot
+                && ReportValue(previous) != ReportValue(payload))
+            {
+                reportReplySlot = nextTx;
+                ReportChangeNotice = peer + " изменил рапорт с " + previous + " на " + payload + ". Повторю свой " + sentReport + ".";
+                Notice(ReportChangeNotice);
+            }
+            else Notice("Повторный рапорт от " + peer + ". Повторяю завершающее сообщение.");
+        }
+
         void Decoded(string text, DateTime? radioTime, DateTime now, string mode)
         {
             string[] w = Words(text);
@@ -1535,14 +1637,10 @@ namespace JtdxAutoCq
             // Round FT4 decodes logged at a whole second back to their 7.5-second slot.
             bool freshReply = peer == waitingCall && lastTerminalSlot.HasValue && freshRadioTime
                 && SlotNumber(radioTime.Value) > SlotNumber(lastTerminalSlot.Value);
-            if (freshReply && Awaiting73 && Report.IsMatch(payload) && !terminalReportReceived)
-            {
-                terminalReportReceived = true;
-                silentTerminalRepeats = 0;
-                DateTime nextTx = SlotStart(SlotNumber(radioTime.Value) + 1);
-                waitUntil = nextTx.AddTicks(2 * SlotDuration.Ticks * (sessionWaitPeriods + 1));
-                Notice("Повторный рапорт от " + peer + ". Повторяю завершающее сообщение.");
-            }
+            if (freshRadioTime && Report.IsMatch(payload) && Status.Frequency == sessionFrequency && Status.Mode == sessionMode
+                && (sessionMode == "FT8" ? mode == "~" : mode == ":" || mode == "+")
+                && (w.Length == 3 || w.Length == 4 && (w[3] == "^" || w[3] == "*")))
+                ObserveReport(peer, payload, radioTime.Value);
             if (acknowledgement)
             {
                 // Other stations can send a late acknowledgement in the same
@@ -1558,6 +1656,7 @@ namespace JtdxAutoCq
                 {
                     if (reverse73)
                     {
+                        reportReplySlot = null;
                         if (!reverseNeedsReply && missedTerminalRepeats < MaxConsecutiveMissedTerminalRepeats)
                         {
                             reverseNeedsReply = true;

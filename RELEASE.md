@@ -1,19 +1,17 @@
-# AutoCQ 0.9.80
+# AutoCQ 0.9.81
 
 ## Русский
 
-- В «Целях мониторинга» появился раздел «Станции с дробью». Отметьте /P, /M, /MM, /AM, /QRP, /R, /A или /LH. В поле «Другие» можно добавить свои окончания через пробел, например /3 /QRPP.
-- Для поиска только полевых и морских станций оставьте из всех целей только /P и /MM. При ограничении «Одна связь на цель на диапазоне» каждый полный позывной учитывается отдельно.
-- При проверке собственного позывного AutoCQ различает короткие позывные с одинаковым окончанием, например R1A/MM и R2B/MM.
-- Выбор сохраняется в профилях и работает в FT8, FT4 и «Дежурном приёме». Существующие профили и маски продолжают работать по прежним правилам.
+- Если после RR73, 73 или RRR корреспондент изменил рапорт, AutoCQ один раз повторит ваш рапорт из этого QSO. Например, вы дали -08, а после R-11 получили R-09. Ответом будет ваш -08.
+- При том же числе AutoCQ повторит завершающее сообщение. Колебания SNR, добавление буквы R и рапорты другим станциям не вызывают повтор вашего рапорта.
+- Строка состояния и журнал показывают оба принятых значения и выбранный ответ. Повтор рапорта сохраняет одну запись QSO и не расходует лимит «Повторов 73 без ответа». Правило работает в FT8 и FT4, в том числе в мониторинге.
 
 Для обновления остановите автомат и закройте JTDX. LogHX можно оставить открытым. Установите обновление через окно «Обновления», нажмите «1. Подготовить» и запустите JTDX обычным способом.
 
 ## English
 
-- You can now select slash suffixes in Monitoring targets. Check /P, /M, /MM, /AM, /QRP, /R, /A or /LH. Enter any additional endings in «Другие» (Other), separated by spaces, for example /3 /QRPP.
-- To look only for portable and maritime mobile stations, leave just /P and /MM selected. With one contact per target per band enabled, each full callsign counts separately.
-- When checking your own call, AutoCQ now distinguishes short calls with the same suffix, such as R1A/MM and R2B/MM.
-- Profiles save these selections for FT8, FT4 and Listening watch. Existing profiles and patterns keep their previous behavior.
+- If the other station changes its report after your RR73, 73 or RRR, AutoCQ repeats the report you sent in this QSO once. For example, if you sent -08 and the other operator changes R-11 to R-09, you send -08 again.
+- The same number prompts another sign-off. Changes in local SNR, an added R prefix and reports addressed to other stations do not trigger a replay.
+- The status line and journal show both received reports and the selected reply. Repeating your report keeps a single QSO entry and uses no unanswered sign-off retries. This applies to FT8 and FT4, including monitoring.
 
 To update, stop automation and close JTDX. LogHX can stay open. Install the release through Updates, click «1. Подготовить» (Prepare) and start JTDX as usual.

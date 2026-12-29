@@ -40,6 +40,8 @@ function render(source) {
         'Callsigns with slash suffixes': 'monitor-suffixes',
         'После Настр. TX в JTDX': 'after-tune',
         'After Tune in JTDX': 'after-tune',
+        'Если корреспондент повторяет рапорт': 'repeated-report',
+        'When the other station repeats its report': 'repeated-report',
         'Удалённое управление': 'remote',
         'Remote control': 'remote',
         'Восстановление USB и запуск JTDX': 'ic7300-usb',
