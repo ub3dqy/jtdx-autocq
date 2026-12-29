@@ -149,6 +149,66 @@ static class TargetProfileTests
             Check(active.Load().Options.MonitorDxcc.SequenceEqual(options.MonitorDxcc), "Applied targets did not persist.");
         });
 
+        run("Preset and custom slash endings stay separate from masks, survive restart and clear on profile switch", () => {
+            string directory = TestWorkspace.Create();
+            var store = new AppPreferencesStore(directory);
+            File.WriteAllText(Path.Combine(directory, "preferences.xml"),
+                "<AppPreferences><MonitorProfiles><TargetProfile><Name>Old</Name><Masks><string>*/P</string></Masks>" +
+                "</TargetProfile></MonitorProfiles></AppPreferences>");
+            var prefs = store.Load();
+            var profiles = new TargetProfiles(prefs.MonitorProfiles, () => store.Save(prefs));
+            var options = new AutoCqOptions { MonitorMasks = new[] { "*/P" } };
+            using (var dialog = new MonitorTargetsDialog(options, profiles, Table))
+            {
+                Check(dialog.Controls["ProfileName"].Text == "Old", "Legacy profile no longer recognized");
+                ((CheckBox)dialog.Controls["SuffixP"]).Checked = true;
+                ((CheckBox)dialog.Controls["SuffixMM"]).Checked = true;
+                dialog.Controls["OtherSuffixes"].Text = "3, /qrpp; /MM";
+                dialog.Controls["ProfileName"].Text = "Field";
+                Click(dialog, "SaveProfile");
+                Check(options.MonitorTargetCount == 1, "Saving an unapplied draft changed the active targets");
+            }
+            var restarted = new TargetProfiles(store.Load().MonitorProfiles, delegate { });
+            using (var dialog = new MonitorTargetsDialog(options, restarted, Table))
+            {
+                dialog.Controls["ProfileName"].Text = "Field";
+                Click(dialog, "LoadProfile");
+                Check(((CheckBox)dialog.Controls["SuffixP"]).Checked && ((CheckBox)dialog.Controls["SuffixMM"]).Checked
+                    && !((CheckBox)dialog.Controls["SuffixM"]).Checked && dialog.Controls["OtherSuffixes"].Text == "/3 /QRPP",
+                    "Profile lost a preset or custom value");
+                Click(dialog, "ApplyTargets");
+                dialog.Selection.ApplyMonitoring(options);
+            }
+            var active = new OperatorStateStore(directory);
+            active.Save(options, new WaitingStation[0]);
+            var copy = active.Load().Options;
+            copy.Copy().MonitorSuffixes[0] = "/AM";
+            Check(copy.MonitorSuffixes.SequenceEqual(new[] { "/P", "/MM", "/3", "/QRPP" }) && copy.MonitorTargetCount == 5
+                && copy.MonitorMasks.Single() == "*/P", "Active settings did not round-trip or share a mutable array");
+            var combined = new MonitorTargets(copy, null, new[] { "W1AW/P" });
+            Check(combined.CanTry("W2ABC/P"), "A completed mask suppressed new stations with the same suffix");
+            using (var dialog = new MonitorTargetsDialog(copy, restarted, Table))
+            {
+                Check(dialog.Controls["ProfileName"].Text == "Field", "Suffixes were ignored when matching profiles");
+                dialog.Controls["ProfileName"].Text = "Old";
+                Click(dialog, "LoadProfile");
+                Click(dialog, "ApplyTargets");
+                dialog.Selection.ApplyMonitoring(copy);
+            }
+            Check(copy.MonitorSuffixes.Length == 0 && !new MonitorTargets(copy, null, new[] { "W1AW/P" }).CanTry("W2ABC/P"),
+                "Loading a legacy profile retained the previous suffixes or changed legacy mask rules");
+        });
+
+        run("A malformed ending cannot widen a saved monitoring profile", () => {
+            foreach (string bad in new[] { "/", "//P", "*/P", "/M?", "CALL/P", "/P/M", "/П" })
+            {
+                bool rejected = false;
+                try { new AutoCqOptions { MonitorSuffixes = new[] { bad } }.Validate(); }
+                catch (InvalidOperationException) { rejected = true; }
+                Check(rejected, "Accepted an invalid ending " + bad);
+            }
+        });
+
         run("Target profiles reject invalid edits, replace by name and delete without modifying live arrays", () => {
             var prefs = new AppPreferences();
             var store = new AppPreferencesStore(TestWorkspace.Create());

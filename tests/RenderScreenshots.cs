@@ -182,6 +182,24 @@ static class RenderScreenshots
                     Save(form, Path.Combine(directory, "priority-profiles.png"));
                 using (var form = (Form)Invoke(main, "TargetDemoForm", true))
                     Save(form, Path.Combine(directory, "monitor-priorities.png"));
+                var engine = (AutoCqEngine)Field(main, "engine");
+                engine.Options.MonitorSuffixes = new[] { "/P", "/MM" };
+                ((CheckBox)Field(main, "monitor")).Checked = true;
+                var now = DateTime.UtcNow;
+                engine.Cqs.SetContext(new RadioStatus());
+                engine.Cqs.SetContext(engine.Status);
+                engine.Start(now.AddSeconds(-30));
+                Action<string,int,uint> decode = (message,snr,hz) => engine.OnDecode(new DecodedMessage {
+                    IsNew = false, Mode = "~", Snr = snr, DeltaFrequency = hz,
+                    Milliseconds = (uint)(now.TimeOfDay.TotalMilliseconds / 15000) * 15000, Message = message }, now);
+                decode("CQ W2ABC/M", -6, 730);
+                decode("CQ W3ABC/MM", -9, 1450);
+                decode("CQ DL1AAA/P JO62", -12, 2085);
+                engine.Tick(now, true);
+                if (engine.Status.DxCall != "W3ABC/MM") throw new Exception("Demo did not select the maritime station.");
+                ((TabControl)Field(main, "lists")).SelectedIndex = 1;
+                Invoke(main, "UpdateUi");
+                Save(main, Path.Combine(directory, "monitor-demo.png"));
             }
             if (args.Length > 1) return;
         }
@@ -286,7 +304,6 @@ static class RenderScreenshots
             ((AutoCqEngine)engine).Start(DateTime.UtcNow);
             Invoke(form,"UpdateUi");
             Invoke(form,"Log","ДЕМО: цели JA, CE, W1ABC, VK*. Входящие вызовы принимаются вне фильтра.");
-            Save(form,Path.Combine(directory,"monitor-demo.png"));
             var monitor=(AutoCqEngine)engine;DateTime now=DateTime.UtcNow;
             foreach(string call in new[]{"JA1BBB","CE1AAA"})
                 monitor.Cqs.Observe(new DecodedMessage{IsNew=false,Milliseconds=(uint)now.TimeOfDay.TotalMilliseconds,Snr=-12,DeltaTime=0.1,DeltaFrequency=1800,Mode="~",Message="CQ "+call+" FF46"},monitor.Status,now);

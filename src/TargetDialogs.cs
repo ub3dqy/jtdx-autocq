@@ -80,10 +80,10 @@ namespace JtdxAutoCq
             }
         }
 
-        protected void AddFooter(Action apply)
+        protected void AddFooter(Action apply, Action help = null)
         {
             int y = ClientSize.Height - 54;
-            ButtonAt("Справка", 20, y, 100, () => MainForm.OpenGuide("target-profiles", "профили-приоритетов-и-целей"));
+            ButtonAt("Справка", 20, y, 100, help ?? (() => MainForm.OpenGuide("target-profiles", "профили-приоритетов-и-целей")));
             CancelButton = ButtonAt("Отмена", 388, y, 114, () => DialogResult = DialogResult.Cancel);
             var accept = ButtonAt("Применить", 510, y, 130, () => TryEdit(() => {
                 apply();
@@ -161,6 +161,10 @@ namespace JtdxAutoCq
     internal sealed class MonitorTargetsDialog : TargetDialog
     {
         static readonly char[] Separators = { ' ', '\r', '\n', '\t', ',', ';' };
+        static readonly string[] CommonSuffixes = { "/P", "/M", "/MM", "/AM", "/QRP", "/R", "/A", "/LH" };
+        readonly CheckBox[] suffixes = new CheckBox[CommonSuffixes.Length];
+        readonly TextBox other = new TextBox { Name = "OtherSuffixes", AccessibleName = "Другие окончания после дроби",
+            CharacterCasing = CharacterCasing.Upper };
         readonly AutoCqOptions options;
         readonly TextBox calls = Editor("Calls", "Точные позывные"), masks = Editor("Masks", "Маски позывных");
         readonly CheckBox once = new CheckBox { Text = "Одна связь на цель на диапазоне", Name = "OncePerBand" };
@@ -178,7 +182,7 @@ namespace JtdxAutoCq
         }
 
         internal MonitorTargetsDialog(AutoCqOptions options, TargetProfiles profiles, Func<DxccCountries> table)
-            : base("Цели мониторинга", 538)
+            : base("Цели мониторинга", 606)
         {
             this.options = options;
             ButtonAt("Выбрать DXCC…", 20, 125, 150, () => TryEdit(() => {
@@ -194,20 +198,32 @@ namespace JtdxAutoCq
             count = LabelAt("", 460, 125, 180, 35);
             count.ForeColor = Accent;
             count.TextAlign = ContentAlignment.MiddleRight;
-            Place(selected, 20, 169, 620, 62);
-            summary = LabelAt("", 20, 236, 620, 25);
-            LabelAt("Точные позывные", 20, 267, 300, 24);
-            LabelAt("Маски позывных", 337, 267, 303, 24);
-            Place(calls, 20, 293, 303, 86);
-            Place(masks, 337, 293, 303, 86);
-            LabelAt("Через пробел, запятую или с новой строки", 20, 385, 314, 26).ForeColor = Muted;
-            LabelAt("* — любое число знаков, ? — один знак", 337, 385, 303, 26).ForeColor = Muted;
-            Place(once, 20, 421, 620, 25);
-            LabelAt("Для вызова достаточно совпадения с одной из выбранных целей.", 20, 451, 620, 25).ForeColor = Muted;
+            Place(selected, 20, 169, 620, 48);
+            summary = LabelAt("", 20, 222, 620, 25);
+            LabelAt("Точные позывные", 20, 249, 300, 24);
+            LabelAt("Маски позывных", 337, 249, 303, 24);
+            Place(calls, 20, 275, 303, 68);
+            Place(masks, 337, 275, 303, 68);
+            LabelAt("Через пробел, запятую или с новой строки", 20, 348, 314, 26).ForeColor = Muted;
+            LabelAt("* — любое число знаков, ? — один знак", 337, 348, 303, 26).ForeColor = Muted;
+            LabelAt("Станции с дробью", 20, 380, 185, 25).ForeColor = Accent;
+            LabelAt("Каждый полный позывной считается отдельной целью.", 210, 380, 430, 25).ForeColor = Muted;
+            for (int i = 0; i < suffixes.Length; i++)
+            {
+                string suffix = CommonSuffixes[i];
+                suffixes[i] = new CheckBox { Name = "Suffix" + suffix.Substring(1), Text = suffix };
+                Place(suffixes[i], 20 + i * 79, 406, 67, 28);
+            }
+            LabelAt("Другие", 20, 444, 68, 25);
+            Place(other, 89, 441, 234, 28);
+            LabelAt("Через пробел, например /3 /QRPP", 337, 444, 303, 25).ForeColor = Muted;
+            Place(once, 20, 484, 620, 25);
+            LabelAt("Для вызова достаточно совпадения с одной из выбранных целей.", 20, 515, 620, 25).ForeColor = Muted;
             ShowTargets(new TargetProfile { Dxcc = options.MonitorDxcc, Calls = options.MonitorCalls,
-                Masks = options.MonitorMasks, OnePerBand = options.MonitorOnePerBand }.Snapshot());
+                Masks = options.MonitorMasks, Suffixes = options.MonitorSuffixes, OnePerBand = options.MonitorOnePerBand }.Snapshot());
             AddProfiles(profiles, ReadTargets, ShowTargets);
-            AddFooter(() => Selection = ReadTargets());
+            AddFooter(() => Selection = ReadTargets(),
+                () => MainForm.OpenGuide("monitor-suffixes", "станции-с-дробью-в-позывном"));
         }
 
         void ShowTargets(TargetProfile profile)
@@ -215,6 +231,8 @@ namespace JtdxAutoCq
             countries = profile.Dxcc;
             calls.Text = String.Join(Environment.NewLine, profile.Calls);
             masks.Text = String.Join(Environment.NewLine, profile.Masks);
+            foreach (var box in suffixes) box.Checked = profile.Suffixes.Contains(box.Text);
+            other.Text = String.Join(" ", profile.Suffixes.Except(CommonSuffixes));
             once.Checked = profile.OnePerBand;
             ShowCountries(0);
         }
@@ -246,7 +264,10 @@ namespace JtdxAutoCq
         {
             return new TargetProfile {
                 Dxcc = countries, Calls = calls.Text.Split(Separators, StringSplitOptions.RemoveEmptyEntries),
-                Masks = masks.Text.Split(Separators, StringSplitOptions.RemoveEmptyEntries), OnePerBand = once.Checked
+                Masks = masks.Text.Split(Separators, StringSplitOptions.RemoveEmptyEntries),
+                Suffixes = suffixes.Where(box => box.Checked).Select(box => box.Text)
+                    .Concat(other.Text.Split(Separators, StringSplitOptions.RemoveEmptyEntries)).ToArray(),
+                OnePerBand = once.Checked
             }.Snapshot();
         }
     }

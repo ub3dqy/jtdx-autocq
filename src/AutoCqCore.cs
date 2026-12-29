@@ -362,7 +362,7 @@ namespace JtdxAutoCq
             unconfirmedManualCall = null;
             if (Options.MonitorEnabled || awards != null || expeditions != null)
             {
-                if (awards == null && expeditions == null && Options.MonitorDxcc.Length + Options.MonitorCalls.Length + Options.MonitorMasks.Length == 0)
+                if (awards == null && expeditions == null && Options.MonitorTargetCount == 0)
                     throw new InvalidOperationException("Добавьте хотя бы одну цель мониторинга.");
                 if (expeditions != null && !expeditions.HasTargets)
                     throw new InvalidOperationException("Выберите, какие экспедиции и станции искать.");

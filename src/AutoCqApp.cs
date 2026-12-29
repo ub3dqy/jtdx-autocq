@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.79.0")]
-[assembly: AssemblyFileVersion("0.9.79.0")]
+[assembly: AssemblyVersion("0.9.80.0")]
+[assembly: AssemblyFileVersion("0.9.80.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.79";
+        const string ModuleVersion = "0.9.80";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -549,6 +549,7 @@ namespace JtdxAutoCq
                 { "monitorDxcc", String.Join(", ", options.MonitorDxcc) },
                 { "monitorCalls", String.Join(", ", options.MonitorCalls) },
                 { "monitorMasks", String.Join(", ", options.MonitorMasks) },
+                { "monitorSuffixes", String.Join(", ", options.MonitorSuffixes) },
                 { "queue", String.Join("\n", engine.Waiting.Rows.Take(80).Select(row => row.Call + " " + (row.PauseReason ?? ""))) },
             };
             if (engine.Status != null)
@@ -1192,7 +1193,7 @@ namespace JtdxAutoCq
             start.Text = engine.Expeditions != null ? "Поиск экспедиций"
                 : engine.Awards != null ? "Поиск для дипломов"
                 : monitor.Checked ? "2. Включить мониторинг" : "2. Включить автомат";
-            int targetCount = engine.Options.MonitorDxcc.Length + engine.Options.MonitorCalls.Length + engine.Options.MonitorMasks.Length;
+            int targetCount = engine.Options.MonitorTargetCount;
             monitorSetup.Text = targetCount == 0 ? "Цели мониторинга" : "Цели мониторинга  ·  " + targetCount;
             callSelectedCq.Enabled = (engine.Armed || CanStartRadio) && !engine.Finishing && !engine.Paused && !engine.PauseRequested && !engine.WaitingForTuneRx;
             UpdateListHint();

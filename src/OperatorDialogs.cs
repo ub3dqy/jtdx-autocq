@@ -109,7 +109,7 @@ namespace JtdxAutoCq
                 (profile.Options.MonitorEnabled ? "Мониторинг" : "Автоматический CQ") + " · " + profile.Options.RunMinutes
                 + " мин" + Environment.NewLine + "Ожидание 73 · " + profile.Options.Wait73Periods
                 + Environment.NewLine + "Вызовов без ответа · " + profile.Options.CallAttempts
-                + Environment.NewLine + "Цели DXCC · " + profile.Options.MonitorDxcc.Length;
+                + Environment.NewLine + "Цели мониторинга · " + profile.Options.MonitorTargetCount;
             if (!canApply) details.Text += Environment.NewLine + Environment.NewLine + "Применить профиль можно после остановки автомата.";
             save.Enabled = name.Text.Trim().Length > 0;
             save.Text = Named == null ? "Сохранить текущие" : "Обновить текущими";

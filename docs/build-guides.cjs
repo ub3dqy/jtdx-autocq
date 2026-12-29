@@ -34,6 +34,12 @@ function render(source) {
       const anchors = {
         '5. Очередь: кого вызовет программа': 'caller-queue',
         '5. The station queue': 'caller-queue',
+        'Профили приоритетов и целей': 'target-profiles',
+        'Priority and monitoring profiles': 'target-profiles',
+        'Станции с дробью в позывном': 'monitor-suffixes',
+        'Callsigns with slash suffixes': 'monitor-suffixes',
+        'После Настр. TX в JTDX': 'after-tune',
+        'After Tune in JTDX': 'after-tune',
         'Удалённое управление': 'remote',
         'Remote control': 'remote',
         'Восстановление USB и запуск JTDX': 'ic7300-usb',

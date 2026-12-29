@@ -9,13 +9,15 @@ namespace JtdxAutoCq
     {
         public string Name;
         public string[] Dxcc = new string[0], Calls = new string[0], Masks = new string[0];
+        public string[] Suffixes = new string[0];
         public bool OnePerBand = true;
 
         internal TargetProfile Snapshot()
         {
             return new TargetProfile {
                 Name = Name, Dxcc = MonitorTargets.NormalizeDxcc(Dxcc), Calls = MonitorTargets.NormalizeCalls(Calls),
-                Masks = MonitorTargets.NormalizeMasks(Masks), OnePerBand = OnePerBand
+                Masks = MonitorTargets.NormalizeMasks(Masks), Suffixes = MonitorTargets.NormalizeSuffixes(Suffixes),
+                OnePerBand = OnePerBand
             };
         }
 
@@ -24,7 +26,8 @@ namespace JtdxAutoCq
             return other != null && OnePerBand == other.OnePerBand
                 && new HashSet<string>(Dxcc).SetEquals(other.Dxcc ?? new string[0])
                 && new HashSet<string>(Calls).SetEquals(other.Calls ?? new string[0])
-                && new HashSet<string>(Masks).SetEquals(other.Masks ?? new string[0]);
+                && new HashSet<string>(Masks).SetEquals(other.Masks ?? new string[0])
+                && new HashSet<string>(Suffixes).SetEquals(other.Suffixes ?? new string[0]);
         }
 
         internal void ApplyMonitoring(AutoCqOptions options)
@@ -33,6 +36,7 @@ namespace JtdxAutoCq
             options.MonitorDxcc = value.Dxcc;
             options.MonitorCalls = value.Calls;
             options.MonitorMasks = value.Masks;
+            options.MonitorSuffixes = value.Suffixes;
             options.MonitorOnePerBand = value.OnePerBand;
         }
     }

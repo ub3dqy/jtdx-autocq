@@ -16,7 +16,7 @@ You could let it work for an hour, answering callers and looking for another sta
 - **Follow your preferences.** Prioritize selected DXCC entities, skip excluded entities and answer new stations first when several call together.
 - **Keep a queue.** If a waiting caller sends a report to another operator, AutoCQ saves the caller’s place and tries again later. [How the queue works](USER-GUIDE.en.md#5-the-station-queue).
 - **Make a manual call while monitoring.** Choose an interesting station outside the target list. After that contact, AutoCQ resumes monitoring with the same settings and time remaining.
-- **Watch for wanted stations.** Match DXCC entities, callsigns and patterns against fresh CQ, 73, RRR or RR73. Return to receive after the contact or attempt limit.
+- **Watch for wanted stations.** Match DXCC entities, callsigns, patterns and slash suffixes against fresh CQ, 73, RRR or RR73. Return to receive after the contact or attempt limit.
 - **Find stations for HAMLOG awards.** Pick the awards you want and AutoCQ listens for stations that fit their published rules.
 - **Find expeditions and rare stations.** See announcements and recent spots for DX trips, field activations, rare RDA districts, and wanted DXCC entities. [Start a search](USER-GUIDE.en.md#expeditions-and-rare-stations)
 - **Answer incoming calls in every mode.** A station calling you takes priority over the next CQ or outgoing call. Fresh calls from stations you have already worked can join the queue. AutoCQ skips stations on your DXCC exclusion list.
@@ -54,7 +54,9 @@ To preview without a radio, run `JTDX-AutoCQ.exe --demo`. Demo mode uses sample 
 
 To add current priorities to your targets, click **«Цели мониторинга» → «Добавить приоритетные DXCC» → «Применить»**. AutoCQ skips duplicates and excluded entities. [How profiles work](USER-GUIDE.en.md#priority-and-monitoring-profiles)
 
-Open **«Цели мониторинга»** (Monitoring targets), select DXCC entities and add callsigns or patterns such as `9J*`. Enable **«Режим мониторинга»**, then **«2. Включить мониторинг»**. AutoCQ waits for fresh CQ, 73, RRR or RR73 from matching stations in the left pane. For a sign-off, the sender is selected.
+Open **«Цели мониторинга»** (Monitoring targets) to select DXCC entities, callsigns, patterns or slash suffixes. To look only for `/P` and `/MM`, check those two boxes and leave the other targets empty. Each full callsign counts separately. [Examples and other suffixes](USER-GUIDE.en.md#callsigns-with-slash-suffixes)
+
+Click **«Применить»** (Apply). Enable **«Режим мониторинга»**, then **«2. Включить мониторинг»**. AutoCQ waits for fresh CQ, 73, RRR or RR73 from matching stations in the left pane. For a sign-off, the sender is selected.
 
 If the sender also gives someone else a report in that period, AutoCQ marks the station **«Занят другой связью»** (Busy) and keeps looking. A fresh CQ or sign-off in a later period makes the station eligible again. This also applies to DXCC priorities.
 

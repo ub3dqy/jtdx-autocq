@@ -4091,6 +4091,33 @@ class AutoCqTests
                         Assert(commands.SequenceEqual(new[] { "REPLY " + target.Message }), "The visible target was skipped.");
                     }
                 });
+                Run("FT8 and FT4 can monitor slash endings alone and reply to the original sender decode", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (string message in new[] { "CQ DL1ABC/P JO31", "CQ DX DL1ABC/MM", "W2XYZ <DL1ABC/MM> RR73",
+                        "W2XYZ DL1ABC/P 73", "W2XYZ DL1ABC/3 RRR" })
+                    {
+                        List<string> commands; AutoCqEngine e = MonitorActive(out commands);
+                        e.Stop("Configure monitor fixture", false);
+                        e.Options.MonitorDxcc = new string[0];
+                        e.Options.MonitorSuffixes = new[] { "p", "/mm", "/3" };
+                        e.CanCall = call => call != "ZL1ABC/P";
+                        e.WorkedCallsOnBand = (band, own) => new[] { "W1AW/P" };
+                        RadioStatus receiving = S(false, ""); receiving.Mode = mode;
+                        e.OnStatus(receiving, At); e.Start(At);
+                        double slot = mode == "FT4" ? 7.5 : 15;
+                        DateTime now = At.AddSeconds(2 * slot - 1);
+                        foreach (string line in new[] { "CQ DL1ABC/M", "CQ MM/DL1ABC", "CQ K1ABC/P", "CQ ZL1ABC/P",
+                            "CQ W1AW/P", "W3ABC/MM DL2ABC RR73", "CQ <...>", message })
+                        {
+                            var decode = new DecodedMessage { Mode = mode == "FT4" ? ":" : "~", Message = line,
+                                Milliseconds = (uint)At.AddSeconds(slot).TimeOfDay.TotalMilliseconds, DeltaFrequency = 1200 };
+                            e.OnDecode(decode, now);
+                        }
+                        e.Tick(now, true);
+                        Assert(commands.SequenceEqual(new[] { "REPLY " + message }) && e.Monitoring,
+                            "Wrong slash target or changed reply in " + mode + " for " + message + " => " + String.Join(", ", commands));
+                    }
+                });
                 Run("Monitoring selects the RR73 sender by DXCC, callsign and mask in FT8 and FT4", () => {
                     foreach (string mode in new[] { "FT8", "FT4" })
                     foreach (string kind in new[] { "dxcc", "call", "mask" })
@@ -4509,6 +4536,25 @@ class AutoCqTests
                     foreach(string call in new[]{"JA2ZZB","JA3ZZC"}){rows.Observe(CqD(At,call),S(false,""),At);rows.Failed(call,At,true);}
                     rows.Retry("JA2ZZB");rows.Complete("JA3ZZC");
                     Assert(!rows.MonitorTimeouts(At).Any() && rows.Find("JA2ZZB").NextTryUtc==DateTime.MinValue,"A retry or completion left a stale timeout row");
+                });
+                Run("Slash monitoring matches only the last segment and tracks the full call on each band", () => {
+                    var options = new AutoCqOptions { MonitorSuffixes = new[] { " p ", "/P", "mm", "/3" } };
+                    options.Validate();
+                    Assert(options.MonitorTargetCount == 3, "Duplicate endings or wrong target count");
+                    var targets = new MonitorTargets(options, null, new[] { "W1AW/P", "W2ABC/MM", "W3ABC" });
+                    foreach (string call in new[] { "W1AW/P", "W2ABC/MM", "W1AW/M", "W1AW/PP", "W1AW/PM", "W1AWP",
+                        "MM/W1AW", "W1AW/P/4", "W1AW//P", "QRZ/P", "W1AW/33", "<...>" })
+                        Assert(!targets.CanTry(call), "Unexpected slash match for " + call);
+                    foreach (string call in new[] { "W1AW/MM", "W2ABC/P", "<w3abc/p>", "EA8/W1AW/P", "W3ABC/3" })
+                        Assert(targets.CanTry(call), "Missing slash match for " + call);
+                    targets.Complete("<W3ABC/P>");
+                    Assert(!targets.CanTry("W3ABC/P") && targets.CanTry("W4ABC/P") && targets.CanTry("W3ABC/MM")
+                        && new MonitorTargets(options, null, null).CanTry("W3ABC/P"), "One QSO closed an entire suffix or another band");
+                    options.MonitorOnePerBand = false;
+                    options.MonitorSuffixes = new[] { "/M" };
+                    var mobile = new MonitorTargets(options, null, new[] { "W3ABC/M" });
+                    Assert(mobile.CanTry("W3ABC/M") && !mobile.CanTry("W3ABC/MM") && !mobile.CanTry("W3ABC/AM"),
+                        "A mobile match was blocked or included maritime or airborne calls");
                 });
                 Run("Monitoring one per band uses exact, mask and DXCC targets and restores completed targets from ADIF", () => {
                     var options = new AutoCqOptions { MonitorDxcc = new[] { "JA" }, MonitorCalls = new[] { "w1aw" },

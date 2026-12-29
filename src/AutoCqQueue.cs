@@ -27,6 +27,9 @@ namespace JtdxAutoCq
         public string[] MonitorDxcc = new string[0];
         public string[] MonitorCalls = new string[0];
         public string[] MonitorMasks = new string[0];
+        public string[] MonitorSuffixes = new string[0];
+        internal int MonitorTargetCount
+        { get { return MonitorDxcc.Length + MonitorCalls.Length + MonitorMasks.Length + MonitorSuffixes.Length; } }
 
         public AutoCqOptions Copy()
         {
@@ -36,6 +39,7 @@ namespace JtdxAutoCq
             copy.MonitorDxcc = MonitorDxcc == null ? null : MonitorDxcc.ToArray();
             copy.MonitorCalls = MonitorCalls == null ? null : MonitorCalls.ToArray();
             copy.MonitorMasks = MonitorMasks == null ? null : MonitorMasks.ToArray();
+            copy.MonitorSuffixes = MonitorSuffixes == null ? null : MonitorSuffixes.ToArray();
             return copy;
         }
 
@@ -46,6 +50,7 @@ namespace JtdxAutoCq
             if (MonitorDxcc == null) MonitorDxcc = new string[0];
             MonitorCalls = MonitorTargets.NormalizeCalls(MonitorCalls);
             MonitorMasks = MonitorTargets.NormalizeMasks(MonitorMasks);
+            MonitorSuffixes = MonitorTargets.NormalizeSuffixes(MonitorSuffixes);
             if (Wait73Periods < 1 || Wait73Periods > 20 || CallAttempts < 1 || CallAttempts > 5)
                 throw new InvalidOperationException("Повторов 73 без ответа — от 1 до 20. Вызовов без ответа — от 1 до 5.");
             if (RunMinutes < 1 || RunMinutes > 1440 || CqAttemptsBeforeSearch < 1 || CqAttemptsBeforeSearch > 20)
@@ -89,11 +94,18 @@ namespace JtdxAutoCq
     {
         static readonly Regex Valid = new Regex(@"^[A-Z0-9][A-Z0-9/]{1,28}[A-Z0-9]$", RegexOptions.CultureInvariant);
         public static string Clean(string call) { return (call ?? "").Trim().Trim('<','>').ToUpperInvariant(); }
-        // JTDX compares the longest part of a portable callsign with its own base call.
         internal static string BaseCall(string call)
         {
             int slash = call.IndexOf('/');
             if (slash < 0) return call;
+            // A letters-only ending cannot be the station, even for R1A/MM or EA8/K1ABC/P.
+            int last = call.LastIndexOf('/');
+            if (last >= 3 && call.Substring(last + 1).All(Char.IsLetter))
+            {
+                string station = Parse(call.Substring(0, last));
+                if (station != null) return last == slash ? station : BaseCall(station);
+            }
+            // Keep JTDX's length rule for prefixes and ambiguous compound calls.
             return call.Length - slash >= slash ? call.Substring(slash + 1) : call.Substring(0, slash);
         }
         internal static string Parse(string call)

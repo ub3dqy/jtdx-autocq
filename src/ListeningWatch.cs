@@ -69,7 +69,7 @@ namespace JtdxAutoCq
                 AutoCqOptions goals = monitorOptions.Copy();
                 goals.MonitorOnePerBand = false;
                 goals.Validate();
-                if (goals.MonitorDxcc.Length + goals.MonitorCalls.Length + goals.MonitorMasks.Length > 0)
+                if (goals.MonitorTargetCount > 0)
                     targets = new MonitorTargets(goals, dxcc, null);
             }
             var configured = expeditionOptions.Copy();

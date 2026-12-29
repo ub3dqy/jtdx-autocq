@@ -58,6 +58,30 @@ static class ListeningTests
             }
         });
 
+        run("Listening can alert on slash targets without a DXCC or pattern", () => {
+            var watch = Watch(new ListeningOptions(), new AutoCqOptions { MonitorSuffixes = new[] { "/P", "mm" } });
+            Check(watch.Observe(Decode("CQ DL1ABC/M", At), Radio(), At.AddSeconds(7)) == null
+                && watch.Observe(Decode("CQ MM/DL1ABC", At), Radio(), At.AddSeconds(7)) == null
+                && watch.Observe(Decode("CQ K1ABC/P", At), Radio(), At.AddSeconds(7)) == null,
+                "Unselected, prefixed or own call alerted");
+            var hit = watch.Observe(Decode("CQ DL1ABC/MM", At), Radio(), At.AddSeconds(7));
+            Check(hit != null && hit.Call == "DL1ABC/MM", "Maritime call was lost in listening mode");
+        });
+
+        run("Slash monitoring distinguishes short calls sharing an ending and skips our own variants", () => {
+            var watch = Watch(new ListeningOptions(), new AutoCqOptions { MonitorSuffixes = new[] { "/MM", "/QRPP", "/P" } });
+            var radio = Radio();
+            radio.DeCall = "R1A/MM";
+            var other = watch.Observe(Decode("CQ R2B/MM", At), radio, At.AddSeconds(7));
+            Check(other != null && other.Call == "R2B/MM", "Two short calls were treated as the same maritime station");
+            Check(watch.Observe(Decode("CQ R1A/P", At), radio, At.AddSeconds(7)) == null,
+                "The operator's short base call matched a portable target");
+            radio.DeCall = "K1ABC";
+            foreach (string own in new[] { "K1ABC/QRPP", "EA8/K1ABC/P" })
+                Check(watch.Observe(Decode("CQ " + own, At), radio, At.AddSeconds(7)) == null,
+                    "The operator's own call matched " + own);
+        });
+
         run("Listening ignores replays, stale messages, other modes, low confidence and transmission", () => {
             var watch = Watch(new ListeningOptions(), new AutoCqOptions { MonitorCalls = new[] { "W2ABC" } });
             var radio = Radio();

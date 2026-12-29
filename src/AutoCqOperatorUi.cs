@@ -328,7 +328,8 @@ namespace JtdxAutoCq
                     new TargetProfiles(priorities, delegate { }));
             var targets = new List<TargetProfile> {
                 new TargetProfile { Name = "Вечер на 40 м", Dxcc = new[] { "DL", "JA" },
-                    Calls = new[] { "W1ABC", "ZL1ABC" }, Masks = new[] { "9J*", "VK?ABC" } },
+                    Calls = new[] { "W1ABC", "ZL1ABC" }, Masks = new[] { "9J*", "VK?ABC" },
+                    Suffixes = new[] { "/P", "/MM", "/3" } },
                 new TargetProfile { Name = "Утро на 20 м", Dxcc = new[] { "JA", "K", "ZL" } }
             };
             var options = new AutoCqOptions { PriorityDxcc = priorities[0].Dxcc };

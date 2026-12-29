@@ -13,6 +13,7 @@ namespace JtdxAutoCq
     {
         readonly HashSet<string> countries;
         readonly HashSet<string> calls;
+        readonly HashSet<string> suffixes;
         readonly Dictionary<string, Regex> masks;
         readonly HashSet<string> worked = new HashSet<string>();
         readonly Func<string, string> dxcc;
@@ -22,6 +23,7 @@ namespace JtdxAutoCq
         {
             countries = new HashSet<string>(options.MonitorDxcc, StringComparer.OrdinalIgnoreCase);
             calls = new HashSet<string>(options.MonitorCalls);
+            suffixes = new HashSet<string>(NormalizeSuffixes(options.MonitorSuffixes));
             masks = options.MonitorMasks.ToDictionary(mask => mask, MaskPattern);
             dxcc = dxccForCall;
             onePerBand = options.MonitorOnePerBand;
@@ -66,10 +68,29 @@ namespace JtdxAutoCq
             }).Distinct().ToArray();
         }
 
+        internal static string[] NormalizeSuffixes(IEnumerable<string> values)
+        {
+            return (values ?? new string[0]).Select(value => {
+                string suffix = (value ?? "").Trim().ToUpperInvariant();
+                if (!Regex.IsMatch(suffix, @"\A/?[A-Z0-9]{1,26}\z", RegexOptions.CultureInvariant))
+                    throw new InvalidOperationException("В поле «Другие» укажите окончания через пробел, например /3 /QRPP. Шаблоны со * и ? вводите в «Маски позывных».");
+                return suffix.StartsWith("/", StringComparison.Ordinal) ? suffix : "/" + suffix;
+            }).Distinct().ToArray();
+        }
+
+        bool MatchesSuffix(string call)
+        {
+            if (suffixes.Count == 0) return false;
+            int slash = call.LastIndexOf('/');
+            return slash > 0 && suffixes.Contains(call.Substring(slash))
+                && !call.Contains("//") && Callsign.Parse(call.Substring(0, slash)) != null;
+        }
+
         IEnumerable<string> Matching(string call)
         {
             call = Callsign.Clean(call);
-            if (calls.Contains(call)) yield return "call/" + call;
+            // A suffix finds individual stations. Working one /P must not complete every /P on the band.
+            if (calls.Contains(call) || MatchesSuffix(call)) yield return "call/" + call;
             if (countries.Count > 0)
             {
                 string country = dxcc(call);

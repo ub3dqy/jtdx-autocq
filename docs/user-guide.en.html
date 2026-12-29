@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.79 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.80 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -207,20 +207,28 @@
 <p>Suppose W4ABC sends “W7ABC W4ABC RR73” and “W9XYZ W4ABC -12” in the same period. W4ABC is already working the next station. AutoCQ skips W4ABC in priority selection and monitoring, even if only RR73 appears in the left pane and the report is available in ALL.TXT. A fresh CQ or sign-off in a later period makes W4ABC eligible again.</p>
 <p><img loading="lazy" src="busy-target-demo.png" alt="W4ABC is busy and AutoCQ calls W5ABC"></p>
 <p><strong>«Исключения DXCC»</strong> selects entities to skip. Exclusions apply to priorities, the manual queue and monitoring. Check this list if an otherwise matching station is not called.</p>
-<h3>Priority and monitoring profiles</h3>
+<h3 id="target-profiles">Priority and monitoring profiles</h3>
 <p>Stop automatic operation. <strong>«Приоритетные DXCC»</strong> (DXCC priorities) and <strong>«Цели мониторинга»</strong> (Monitoring targets) have separate profiles. You can name both sets “40 m evening” and switch them independently. Select the radio band yourself.</p>
 <p>In <strong>«Приоритетные DXCC»</strong>, check the entities, type a name in the top field and click <strong>«Сохранить профиль»</strong> (Save profile). This saves all checked entities, including those hidden by the search filter. To create another set, change the selection and enter a different name.</p>
 <p><img loading="lazy" src="priority-profiles.png" alt="A South America priority profile with Brazil and Chile selected"></p>
-<p>In <strong>«Цели мониторинга»</strong>, a profile includes DXCC entities, exact callsigns, patterns and <strong>«Одна связь на цель на диапазоне»</strong> (one contact per target per band). Click <strong>«Добавить приоритетные DXCC»</strong> to add missing entities from the current priority list. The line under the list shows how many are new and how many exclusions were skipped. All existing targets and priorities stay in place. If you change priorities later, click again to add any new entities.</p>
-<p><img loading="lazy" src="monitor-priorities.png" alt="A 40 m evening target profile and the button for adding priority entities"></p>
+<p>In <strong>«Цели мониторинга»</strong>, a profile includes DXCC entities, exact callsigns, patterns, slash suffixes and <strong>«Одна связь на цель на диапазоне»</strong> (one contact per target per band). Click <strong>«Добавить приоритетные DXCC»</strong> to add missing entities from the current priority list. The line under the list shows how many are new and how many exclusions were skipped. All existing targets and priorities stay in place. If you change priorities later, click again to add any new entities.</p>
+<p><img loading="lazy" src="monitor-priorities.png" alt="The 40 m evening profile with /P and /MM checked and /3 in the Other field"></p>
 <p>To switch sets, choose a name, click <strong>«Загрузить»</strong> (Load), review the selection and click <strong>«Применить»</strong> (Apply). The timer, operating mode and DXCC exclusions stay the same. <strong>«Отмена»</strong> (Cancel) keeps the current settings.</p>
 <p>AutoCQ saves profiles immediately on this computer and keeps them after a restart. It asks for confirmation before replacing or deleting a profile. <strong>«Удалить»</strong> (Delete) removes only the saved profile. Cancel leaves saved changes and deletions in effect.</p>
 <h2>7. Monitoring wanted stations</h2>
-<p>Open <strong>«Цели мониторинга»</strong> (Monitoring targets). Select DXCC entities, exact callsigns or patterns. Matching any one selected target is enough.</p>
-<p><img loading="lazy" src="monitor-demo.png" alt="The main window in monitoring mode, showing the number of selected targets"></p>
+<p>Open <strong>«Цели мониторинга»</strong> (Monitoring targets). Select DXCC entities, exact callsigns, patterns or slash suffixes. Matching any one selected target is enough.</p>
+<p><img loading="lazy" src="monitor-demo.png" alt="With /P and /MM selected, AutoCQ skips W2ABC/M, calls W3ABC/MM and lists DL1AAA/P as another target"></p>
 <p>Separate callsigns with spaces, commas or new lines. In patterns, <strong>*</strong> matches any number of characters and <strong>?</strong> matches one: <code>9J*</code> matches calls beginning with 9J; <code>K?ABC</code> matches K1ABC or K2ABC.</p>
 <p>Click «Применить» (Apply), enable <strong>«Режим мониторинга»</strong>, then click <strong>«2. Включить мониторинг»</strong>. AutoCQ listens for recent CQ, 73, RRR and RR73 from matching stations. A sign-off selects its sender. After the QSO or attempt limit, the program returns to receive. It does not call CQ in this mode.</p>
 <p>If the other station sends 73, RRR or RR73 before reports are exchanged, the call limit still applies. AutoCQ resumes monitoring once the attempts are used up.</p>
+<h3 id="monitor-suffixes">Callsigns with slash suffixes</h3>
+<ol>
+<li>Stop automation and open <strong>«Цели мониторинга» → «Станции с дробью»</strong> (Monitoring targets → Slash suffixes). Check any of <code>/P</code>, <code>/M</code>, <code>/MM</code>, <code>/AM</code>, <code>/QRP</code>, <code>/R</code>, <code>/A</code> and <code>/LH</code>.</li>
+<li>Add other endings in <strong>«Другие»</strong> (Other), separated by spaces or commas, for example <code>/3 /QRPP</code>. AutoCQ treats <code>mm</code> and <code>/MM</code> as the same suffix and removes duplicates.</li>
+<li>To look only for portable and maritime mobile stations, check just <code>/P</code> and <code>/MM</code>, clear the other targets and click <strong>«Применить»</strong> (Apply). Enable <strong>«Режим мониторинга» → «2. Включить мониторинг»</strong>. Any DXCC entities, callsigns or patterns you keep will also qualify as targets.</li>
+</ol>
+<p>AutoCQ checks the end of the sender’s full callsign decoded by JTDX. The <code>/MM</code> box matches <code>W3ABC/MM</code>. It skips <code>W3ABC/M</code> and <code>MM/W3ABC</code>. Incoming callers still have priority. DXCC exclusions apply when the entity is known.</p>
+<p>With <strong>«Одна связь на цель на диапазоне»</strong> (one contact per target per band) checked, working <code>DL1AAA/P</code> on 20 m still leaves other <code>/P</code> stations on 20 m eligible. The pattern <code>*/P</code> remains a single shared target. Profiles save your suffixes. In <strong>«Дежурный приём»</strong> (Listening watch), select <strong>«Использовать заданные цели мониторинга»</strong> to use them for alerts.</p>
 <h3>When a station calls you</h3>
 <p>AutoCQ answers stations calling you when running CQ, monitoring or searching for award contacts. A station on your DXCC exclusion list is marked as excluded in the queue. Other callers get a reply ahead of the next CQ or outgoing call.</p>
 <p><img loading="lazy" src="monitor-callers-demo.png" alt="AutoCQ answers a repeat call from DL1AAA and marks JA2AAA as excluded"></p>
@@ -317,7 +325,7 @@
 <p>100% means the entire file has arrived. AutoCQ then separately verifies the archive and prepares the update files. Installation becomes available only after validation succeeds. A broken connection or validation failure leaves installation disabled; you can retry downloading.</p>
 <h2>9. Common questions</h2>
 <p><strong>No frequency appears, or automation cannot start.</strong> Close JTDX, click Prepare and restart the same JTDX through LogHX. Wait up to 15 seconds. If the build is rejected, check that it is 32A-rc10 Win64.</p>
-<p><strong>A wanted station is visible but is not called.</strong> Check the DXCC, callsign or pattern, exclusions and “One contact per target per band”. Monitoring accepts CQ, 73, RRR and RR73. Unanswered calls start a five-minute pause for that station. To retry earlier, select it in the left-pane tab and click «Снять отметку попытки» (Clear attempt). A new target waits while another QSO is active.</p>
+<p><strong>A wanted station is visible but is not called.</strong> Check the DXCC entity, callsign, pattern or slash suffix, exclusions and “One contact per target per band”. Monitoring accepts CQ, 73, RRR and RR73. Unanswered calls start a five-minute pause for that station. To retry earlier, select it in the left-pane tab and click «Снять отметку попытки» (Clear attempt). A new target waits while another QSO is active.</p>
 <p><strong>Time has expired but settings are still disabled.</strong> “Finishing QSO / queue” means the session has not ended yet. Use Halt TX for immediate stopping.</p>
 <p><strong>AutoCQ is off but shows JTDX transmitting.</strong> Check JTDX's own AutoTX and AutoSelect; AutoCQ also displays native or manual activity. Use JTDX's Halt Tx to stop immediately.</p>
 <p><strong>GitHub cannot be reached.</strong> Update checks do not control radio operation. Try later or download the release manually.</p>
