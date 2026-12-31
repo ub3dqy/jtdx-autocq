@@ -21,7 +21,7 @@ You could let it work for an hour, answering callers and looking for another sta
 - **Find expeditions and rare stations.** See announcements and recent spots for DX trips, field activations, rare RDA districts, and wanted DXCC entities. [Start a search](USER-GUIDE.en.md#expeditions-and-rare-stations)
 - **Answer incoming calls in every mode.** A station calling you takes priority over the next CQ or outgoing call. Fresh calls from stations you have already worked can join the queue. AutoCQ skips stations on your DXCC exclusion list.
 - **Update from the application.** Notify you about new releases and show download percentage, transferred size, speed and estimated time remaining. Install when you choose.
-- **Show monitoring retry pauses.** List unanswered stations with a countdown to their next eligible attempt. Stopping monitoring clears the list.
+- **Show monitoring retry pauses.** The five-minute pause starts only at the configured unanswered call limit. If a station answers someone else, AutoCQ can call it again on a fresh CQ or RR73. [How retries work](USER-GUIDE.en.md#stations-that-did-not-answer)
 
 Audio, radio control, filters and left-pane clearing remain JTDX settings. The current interface is in Russian; the guide translates the button labels.
 
@@ -62,7 +62,7 @@ If the sender also gives someone else a report in that period, AutoCQ marks the 
 
 **«Одна связь на цель на диапазоне»** means one contact per selected target per band. If Japan is a DXCC target and your log already contains a Japanese contact on 20 m, that country target is complete on 20 m. Clear the checkbox to call more Japanese stations on that band. Exact callsign and pattern targets are checked against their own matches. DXCC exclusions also apply.
 
-When another station calls you, AutoCQ answers regardless of the monitoring targets. Calls received during a QSO stay in the queue: the current contact finishes first, then AutoCQ answers callers and resumes monitoring. This also works when a new call arrives alongside the final 73. The one-contact-per-target limit and a failed-search pause do not block an incoming caller; DXCC exclusions still apply.
+When another station calls you, AutoCQ answers regardless of the monitoring targets. Calls received during a QSO stay in the queue. AutoCQ finishes the current contact, answers callers and resumes monitoring. This also works when a new call arrives alongside the final 73. The one-contact-per-target limit and the pause after reaching the call limit do not block an incoming caller. DXCC exclusions still apply.
 
 ![Answering a repeat caller while skipping a station on the DXCC exclusion list](docs/monitor-callers-demo.png)
 

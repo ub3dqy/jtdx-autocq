@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.81.0")]
-[assembly: AssemblyFileVersion("0.9.81.0")]
+[assembly: AssemblyVersion("0.9.82.0")]
+[assembly: AssemblyFileVersion("0.9.82.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.81";
+        const string ModuleVersion = "0.9.82";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -495,6 +495,8 @@ namespace JtdxAutoCq
                 OpenGuide("after-tune","после-настр-tx-в-jtdx");
             else if (engine.ListenAfterFinal73)
                 OpenGuide("repeated-report", "если-корреспондент-повторяет-рапорт");
+            else if (lists.SelectedTab == timeoutTab)
+                OpenGuide("monitor-retries", "станции-которые-не-ответили");
             else if (lists.SelectedIndex == 0 && engine.Waiting.Rows.Any(row => row.PauseReason == CallerQueue.Busy))
                 OpenGuide("caller-queue", "5-очередь-кого-вызовет-программа");
             else OpenGuide(false);
@@ -700,7 +702,7 @@ namespace JtdxAutoCq
         }
         void UpdateListHint()
         {
-            listHint.Text = lists.SelectedIndex==2 ? "После пяти минут станцию снова можно вызвать по свежему сообщению. При остановке мониторинга список очищается."
+            listHint.Text = lists.SelectedIndex==2 ? "Пауза 5 минут только после лимита вызовов без ответа. Если станция ответила другому, ждём новое CQ или RR73."
                 : engine.Monitoring && lists.SelectedIndex==0 ? "Сначала ответы на ваш позывной, затем поиск целей. Исключения DXCC действуют."
                 : engine.Monitoring ? "Можно вручную позвать любую станцию: выберите её слева в JTDX или здесь и нажмите «Позвать выбранную»."
                 : lists.SelectedIndex == 1 ? "Свежие CQ, 73, RRR и RR73 из левого окна JTDX. Двойной щелчок выбирает станцию."
@@ -815,7 +817,7 @@ namespace JtdxAutoCq
                     var item=new ListViewItem(row.Call);
                     item.SubItems.Add(String.Format("{0:00}:{1:00}",(int)remaining.TotalMinutes,remaining.Seconds));
                     item.SubItems.Add(row.MonitorRetryUntilUtc.ToLocalTime().ToString("HH:mm:ss"));
-                    item.SubItems.Add("Не ответил на вызовы");
+                item.SubItems.Add("Исчерпан лимит вызовов без ответа");
                     timeoutView.Items.Add(item);if(row.Call==selected)item.Selected=true;
                 }
                 timeoutTab.Text="Пауза мониторинга"+(timeoutView.Items.Count==0?"":"  ·  "+timeoutView.Items.Count);

@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.81 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.82 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -396,7 +396,7 @@ If you are busy, callers wait in the queue until your current QSO finishes. Say 
 
 When several stations call in the same slot, AutoCQ gives priority to stations you still need on that band and mode. It also uses your DXCC priorities and queue order. A fresh call from a station you have worked can enter the AutoCQ queue with JTDX's «Отв. B4» (Answer B4) enabled or disabled.
 
-The one-contact-per-target limit and five-minute pause after an unsuccessful search apply to selecting targets yourself. They do not prevent answering an incoming caller. After the QSO or attempt limit, AutoCQ checks other callers and resumes monitoring with the same targets and time remaining. It does not call CQ in this mode.
+The one-contact-per-target limit and five-minute pause after reaching the unanswered call limit apply to target selection. They do not prevent answering an incoming caller. After the QSO or attempt limit, AutoCQ checks other callers and resumes monitoring with the same targets and time remaining. It does not call CQ in this mode.
 
 At the session deadline, AutoCQ finishes the current QSO and handles available incoming calls received before time ran out. New targets and new calls after expiry do not extend the session. Entries marked «Нет ответа» (No answer) are skipped.
 
@@ -422,11 +422,13 @@ An exact callsign target is checked for that callsign. A pattern target is compl
 
 ### Stations that did not answer
 
-**«Пауза мониторинга»** (Monitoring retry pause) lists stations that AutoCQ is waiting to call again. This includes calls JTDX ends because the frequency is occupied or the other station answers someone else. Monitoring continues with the same end time. Each row shows the time remaining and the local time when the pause ends.
+**«Пауза мониторинга»** (Monitoring retry pause) lists stations that reached the **«Вызовов без ответа»** (Unanswered calls) limit. For example, with a limit of 2 the five-minute pause starts after two transmissions and the last receive period without a reply. If JTDX ends the attempt early, AutoCQ waits for a new message. A replay of the original line cannot start another call.
 
-![Time remaining before a station can be called again](docs/monitor-timeouts-demo.png)
+If a station answers another operator, AutoCQ skips the repeat and continues searching. Even on the last allowed attempt, the station stays off the five-minute pause list. A fresh CQ or RR73 from that station in the left pane makes it eligible again. Incoming callers still have priority.
 
-The pause lasts five minutes after the unsuccessful attempt. When it expires, the row disappears and a new fresh message can make that station eligible again. Expiry alone does not start a transmission. Use «Снять отметку попытки» in the left-pane tab to retry sooner.
+![W4ABC missed two calls. W5ABC answered another operator and AutoCQ calls W5ABC again on RR73](docs/monitor-timeouts-demo.png)
+
+Each row shows the remaining time and the local time when the pause ends. After five minutes the row disappears. Another call requires a fresh message. Use «Снять отметку попытки» in the left-pane tab to retry sooner. Stopping monitoring clears the list.
 
 Stopping monitoring, including a timer stop, clears this list and its pauses. Clearing the monitoring-mode checkbox also resets them. Other entries and completed contacts are preserved.
 
@@ -566,7 +568,7 @@ The estimate uses the current average speed and can change. If data stops arrivi
 
 **No frequency appears, or automation cannot start.** Close JTDX, click Prepare and restart the same JTDX through LogHX. Wait up to 15 seconds. If the build is rejected, check that it is 32A-rc10 Win64.
 
-**A wanted station is visible but is not called.** Check the DXCC entity, callsign, pattern or slash suffix, exclusions and “One contact per target per band”. Monitoring accepts CQ, 73, RRR and RR73. Unanswered calls start a five-minute pause for that station. To retry earlier, select it in the left-pane tab and click «Снять отметку попытки» (Clear attempt). A new target waits while another QSO is active.
+**A wanted station is visible but is not called.** Check the DXCC entity, callsign, pattern or slash suffix, exclusions and “One contact per target per band”. Monitoring accepts CQ, 73, RRR and RR73. Reaching the unanswered call limit starts a five-minute pause for that station. To retry earlier, select it in the left-pane tab and click «Снять отметку попытки» (Clear attempt). A new target waits while another QSO is active.
 
 **Time has expired but settings are still disabled.** “Finishing QSO / queue” means the session has not ended yet. Use Halt TX for immediate stopping.
 

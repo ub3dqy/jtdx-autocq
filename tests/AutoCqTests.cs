@@ -4346,6 +4346,126 @@ class AutoCqTests
                             "An early terminal message bypassed the limit, or a genuine report was interrupted: " + response);
                     }
                 });
+                Run("Busy monitor target accepts a newer CQ or RR73 even on the last allowed call, FT8 and FT4", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (string stop in new[] { "native", "udp", "counter", "late", "visible" })
+                    foreach (int limit in new[] { 1, 2 })
+                    foreach (string signal in new[] { "CQ JA2ZZB", "W9XYZ JA2ZZB RR73" })
+                    {
+                        List<string> commands;
+                        var e = MonitorActive(out commands);
+                        e.Stop("fixture", false);
+                        e.Options.CallAttempts = limit;
+                        var idle = S(false, ""); idle.Mode = mode;
+                        e.OnStatus(idle, At); e.Start(At);
+                        double slot = mode == "FT4" ? 7.5 : 15;
+                        string marker = mode == "FT4" ? ":" : "~";
+                        var cq = CqD(At.AddSeconds(slot), "JA2ZZB");
+                        cq.Mode = marker; cq.IsNew = false; cq.Message = "CQ JA2ZZB";
+                        var start = At.AddSeconds(2 * slot);
+                        e.OnDecode(cq, start.AddSeconds(-1)); e.Tick(start.AddSeconds(-0.9), true);
+                        var selected = S(true, "JA2ZZB"); selected.Mode = mode;
+                        e.OnStatus(selected, start);
+                        e.OnLine(Tx(start, "JA2ZZB", "-06").Replace("FT8:", mode + ":"), start);
+                        var heard = start.AddSeconds(slot);
+                        var end = heard.AddSeconds(slot - 0.8);
+                        var foreign = D(heard, "JA2ZZB", "-17"); foreign.Mode = marker;
+                        foreign.Message = "W9XYZ JA2ZZB -17";
+                        foreign.IsNew = stop != "visible";
+                        if (stop == "native")
+                            e.OnLine(heard.ToString("yyyyMMdd_HHmmss") + " -3 0.3 1205 " + marker + " " + foreign.Message, end);
+                        else if (stop != "late") e.OnDecode(foreign, end);
+                        if (stop == "udp")
+                        {
+                            e.OnLine(DecodeFinished(end), end); e.Tick(end, true);
+                            Assert(commands.Last() == "HALT", "The busy station was about to receive another report");
+                        }
+                        e.OnLine("Halt Tx triggered at RX: " + (stop == "native"
+                            ? "readFromStdout, not owner of the frequency or reply to other"
+                            : stop == "udp" ? "UDP request" : "AutoCQ, counter triggered"), end.AddSeconds(0.1));
+                        if (stop == "late") e.OnDecode(foreign, end.AddSeconds(0.2));
+                        e.OnStatus(idle, end.AddSeconds(0.3));
+                        e.Cqs.Invalidate(); e.OnDecode(cq.Copy(), end.AddSeconds(0.4));
+                        var same = foreign.Copy(); same.IsNew = false; same.Message = "W7ZZD JA2ZZB RR73";
+                        e.OnDecode(same, end.AddSeconds(0.4)); e.Tick(end.AddSeconds(0.5), true);
+                        string scenario = mode + "/" + stop + "/" + limit + "/" + signal;
+                        Assert(e.Monitoring && commands.Count == (stop == "udp" ? 2 : 1)
+                            && !e.Cqs.MonitorTimeouts(end).Any() && e.Cqs.Find("JA2ZZB").NextTryUtc == DateTime.MinValue,
+                            "Busy target was paused or immediately called on an old/simultaneous decode: " + scenario);
+                        var next = CqD(heard.AddSeconds(2 * slot), "JA2ZZB");
+                        next.Mode = marker; next.IsNew = false; next.Message = signal;
+                        var ready = end.AddSeconds(2 * slot);
+                        e.OnDecode(next, ready); e.Tick(ready, true);
+                        Assert(commands.Last() == "REPLY " + signal && commands.Count == (stop == "udp" ? 3 : 2),
+                            "A new opportunity was missed: " + scenario);
+                    }
+                });
+                Run("Priority DXCC can call a busy station again on its next eligible sign-off", () => {
+                    foreach (bool allowSignoff in new[] { true, false })
+                    {
+                        List<string> commands;
+                        var e = Active(out commands);
+                        e.UseNativeSelection = true;
+                        e.Options.PriorityDxcc = new[] { "JA" };
+                        e.Options.PriorityAfter73 = allowSignoff;
+                        e.IsPriorityCall = call => call == "JA2ZZB";
+                        e.RequestReply = d => commands.Add(d.Message);
+                        var target = CqD(At.AddSeconds(15), "JA2ZZB"); target.IsNew = false;
+                        e.OnDecode(target, At.AddSeconds(29));
+                        Finish(e, At.AddSeconds(30)); e.Tick(At.AddSeconds(31.1), true);
+                        Assert(commands.Single() == target.Message, "Priority CQ was not selected");
+                        e.OnStatus(S(true, "JA2ZZB"), At.AddSeconds(31.2));
+                        e.OnLine(Tx(At.AddSeconds(32), "JA2ZZB", "-11"), At.AddSeconds(32));
+                        e.OnLine(Rx(At.AddSeconds(45), "JA2ZZB", "-17").Replace("K1ABC", "W9XYZ"), At.AddSeconds(59));
+                        e.OnLine("Halt Tx triggered at RX: readFromStdout, not owner of the frequency or reply to other", At.AddSeconds(59.1));
+                        e.OnStatus(S(false, ""), At.AddSeconds(59.2)); e.Tick(At.AddSeconds(59.3), true);
+                        Assert(commands.Last() == "CQ" && e.Cqs.Find("JA2ZZB").NextTryUtc == DateTime.MinValue,
+                            "Priority search retried a busy station or put it on a timer");
+                        e.OnStatus(S(true, ""), At.AddSeconds(59.4));
+                        e.OnLine(Tx(At.AddSeconds(60), "CQ", "FN20"), At.AddSeconds(60));
+                        var tx = S(true, ""); tx.Transmitting = true;
+                        e.OnStatus(tx, At.AddSeconds(61));
+                        e.OnStatus(S(true, ""), At.AddSeconds(74)); e.Tick(At.AddSeconds(74), true);
+                        Assert(commands.Last() == "HALT", "Priority scan did not wait for replies to our CQ");
+                        e.OnLine("Halt Tx triggered at RX: UDP request", At.AddSeconds(74.1));
+                        e.OnStatus(S(false, ""), At.AddSeconds(74.2));
+                        var free = D(At.AddSeconds(75), "JA2ZZB", "RR73");
+                        free.Message = "W9XYZ JA2ZZB RR73"; free.IsNew = false;
+                        e.OnDecode(free, At.AddSeconds(89));
+                        e.OnLine(DecodeFinished(At.AddSeconds(89)), At.AddSeconds(89)); e.Tick(At.AddSeconds(89.1), true);
+                        Assert(e.Armed && commands.Last() == (allowSignoff ? free.Message : "CQ"),
+                            "The next priority sign-off was skipped or bypassed the operator's setting");
+                    }
+                });
+                Run("Only the configured number of silent TX slots starts a pause, even with repeated log lines", () => {
+                    foreach (int limit in new[] { 1, 2, 3 })
+                    for (int count = 1; count <= limit; count++)
+                    {
+                        List<string> commands;
+                        var e = MonitorActive(out commands);
+                        e.Stop("fixture", false); e.Options.CallAttempts = limit; e.Start(At);
+                        var target = CqD(At.AddSeconds(15), "JA2ZZB"); target.IsNew = false;
+                        e.OnDecode(target, At.AddSeconds(29)); e.Tick(At.AddSeconds(29.1), true);
+                        e.OnStatus(S(true, "JA2ZZB"), At.AddSeconds(29.2));
+                        for (int i = 1; i <= count; i++)
+                        {
+                            DateTime t = At.AddSeconds(30 * i);
+                            e.OnLine(Tx(t, "JA2ZZB", "-11"), t);
+                            e.OnLine(Tx(t, "JA2ZZB", "-11"), t.AddMilliseconds(10));
+                        }
+                        DateTime end = At.AddSeconds(30 * count + 29);
+                        e.OnLine("Halt Tx triggered at RX: Called station not decoded", end);
+                        e.OnStatus(S(false, ""), end.AddSeconds(0.1)); e.Tick(end.AddSeconds(0.2), true);
+                        var row = e.Cqs.Find("JA2ZZB");
+                        Assert(row.MonitorRetryUntilUtc == (count == limit ? end.AddMinutes(5) : DateTime.MinValue)
+                            && row.NextTryUtc == row.MonitorRetryUntilUtc && commands.Count == 1, "Wrong silence threshold");
+                        var other = D(end.AddSeconds(16), "JA2ZZB", "-17"); other.Message = "W9XYZ JA2ZZB -17";
+                        e.OnDecode(other, end.AddSeconds(30));
+                        var fresh = CqD(end.AddSeconds(46), "JA2ZZB"); fresh.IsNew = false;
+                        e.OnDecode(fresh, end.AddSeconds(60)); e.Tick(end.AddSeconds(60), true);
+                        Assert(commands.Count == (count == limit ? 1 : 2), "A later QSO changed an unrelated pause");
+                    }
+                });
                 Run("A late TX status after an automatic retry does not stop a receiving monitor", () => {
                     foreach (bool duplicateCounter in new[] { false, true })
                     {
@@ -4364,10 +4484,11 @@ class AutoCqTests
                         if (duplicateCounter) e.OnLine("Halt Tx triggered at RX: AutoCQ, counter triggered", At.AddSeconds(89.1));
                         e.OnStatus(S(false, duplicateCounter ? "JA2ZZB" : ""), At.AddSeconds(89.2));
                         e.Tick(At.AddSeconds(90.1), true);
-                        Assert(e.Monitoring && !e.Status.TxEnabled && commands.Count == 1 && retry > At
+                        Assert(e.Monitoring && !e.Status.TxEnabled && commands.Count == 1 && retry == DateTime.MinValue
                             && e.Cqs.Find("JA2ZZB").MonitorRetryUntilUtc == retry
+                            && e.Cqs.Find("JA2ZZB").NextTryUtc == DateTime.MinValue
                             && notices.Contains("JTDX не декодировал станцию JA2ZZB. Возвращаюсь на приём."),
-                            "The old status stopped monitoring or extended the failed target's cooldown");
+                            "An early stop or old status stopped monitoring or imposed a retry pause before the limit");
 
                         target = CqD(At.AddSeconds(105), "JA3ZZC"); target.IsNew = false;
                         e.OnDecode(target, At.AddSeconds(119)); e.Tick(At.AddSeconds(119.1), true);
@@ -4384,14 +4505,13 @@ class AutoCqTests
                         e.OnStatus(S(true, "JA2ZZB"), At.AddSeconds(29.2));
                         e.OnLine(Tx(At.AddSeconds(30), "JA2ZZB", "-17"), At.AddSeconds(30));
                         if (attempts == 2) e.OnLine(Tx(At.AddSeconds(60), "JA2ZZB", "-18"), At.AddSeconds(60));
-                        var other = D(At.AddSeconds(15 + attempts * 30), "JA2ZZB", "-10");
-                        other.Message = "OE1AAA JA2ZZB -10";
                         DateTime end = At.AddSeconds(29 + attempts * 30);
-                        e.OnDecode(other, end); e.OnStatus(S(false, ""), end.AddSeconds(0.1));
+                        e.OnStatus(S(false, ""), end.AddSeconds(0.1));
                         e.OnLine("Halt Tx triggered at RX: AutoCQ, counter triggered", end.AddSeconds(0.2));
                         e.Tick(end.AddSeconds(0.3), true);
                         string reason = attempts == 2 ? "Лимит попыток JA2ZZB исчерпан." : "JTDX завершил вызов JA2ZZB.";
-                        Assert(e.Monitoring && notices.Contains(reason + " Возвращаюсь на приём.") && commands.Count == 1,
+                        Assert(e.Monitoring && notices.Contains(reason + " Возвращаюсь на приём.") && commands.Count == 1
+                            && e.Cqs.MonitorTimeouts(end).Any() == (attempts == 2),
                             "The stop reason disagrees with the number of initial calls");
                     }
                 });
@@ -4451,8 +4571,9 @@ class AutoCqTests
                         if (!statusFirst) e.OnStatus(S(false, ""), At.AddSeconds(89.3));
                         e.Tick(At.AddSeconds(89.4), true);
                         Assert(e.Monitoring && e.SessionDeadline == deadline && !e.Status.TxEnabled
-                            && e.LoggedCount == 0 && e.Cqs.MonitorTimeouts(At.AddSeconds(89.4)).Single().Call == "JA2ZZB",
-                            "A native busy-target stop ended monitoring, lost the retry pause or changed the timer");
+                            && e.LoggedCount == 0 && !e.Cqs.MonitorTimeouts(At.AddSeconds(89.4)).Any()
+                            && e.Cqs.Find("JA2ZZB").NextTryUtc == DateTime.MinValue,
+                            "A native busy-target stop ended monitoring, imposed a retry pause or changed the timer");
                         if (nextCaller)
                             Assert(commands.Last() == "REPLY K1ABC W2ABC FN20", "The caller was skipped after the busy station");
                         else
@@ -4489,8 +4610,13 @@ class AutoCqTests
                     e.OnLine("Halt Tx triggered at RX: readFromStdout, not owner of the frequency or reply to other", At.AddSeconds(29.2));
                     e.OnStatus(S(false, ""), At.AddSeconds(29.3));
                     e.Tick(At.AddSeconds(29.4), true);
-                    Assert(e.Monitoring && e.Cqs.MonitorTimeouts(At.AddSeconds(29.4)).Single().Call == "JA2ZZB" && commands.Count == 1,
-                        "A target rejected during selection ended monitoring or left the failed call active");
+                    e.OnDecode(target.Copy(), At.AddSeconds(29.5)); e.Tick(At.AddSeconds(29.6), true);
+                    Assert(e.Monitoring && !e.Cqs.MonitorTimeouts(At.AddSeconds(29.6)).Any() && commands.Count == 1
+                        && e.Cqs.Find("JA2ZZB").NextTryUtc == DateTime.MinValue,
+                        "A rejected selection counted as a transmission or retried a replay of the same CQ");
+                    var fresh = CqD(At.AddSeconds(45), "JA2ZZB"); fresh.IsNew = false;
+                    e.OnDecode(fresh, At.AddSeconds(59)); e.Tick(At.AddSeconds(59.1), true);
+                    Assert(commands.Count == 2, "A fresh CQ was blocked after a rejected selection");
                 });
                 Run("An interrupted RR73 exchange continues CQ, monitoring and awards in FT8 and FT4", () => {
                     foreach (string operation in new[] { "CQ", "monitoring", "awards" })

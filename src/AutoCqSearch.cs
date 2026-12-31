@@ -12,6 +12,13 @@ namespace JtdxAutoCq
         public DecodedMessage Decode;
         public DateTime HeardUtc, LastAttemptUtc, NextTryUtc, LastActivityUtc;
         public DateTime MonitorRetryUntilUtc;
+        internal long? UnansweredSlot;
+        internal bool AlreadyTried { get { return HeardUtc <= LastAttemptUtc; } }
+        internal void ClearPause()
+        {
+            NextTryUtc = MonitorRetryUntilUtc = DateTime.MinValue;
+            UnansweredSlot = null;
+        }
         public bool Available, Worked, Busy;
         public string Activity, Signoff;
     }
@@ -50,7 +57,11 @@ namespace JtdxAutoCq
             if (foreignReports.Count > 512)
                 foreignReports.Remove(foreignReports.OrderBy(pair => pair.Value).First().Key);
             var row = Find(sender);
-            if (row == null || Slot(row.LastActivityUtc, mode) > slot) return;
+            if (row == null) return;
+            // A native counter stop can be read before the matching UDP decode.
+            // A report from any later period must leave a real timeout intact.
+            if (row.UnansweredSlot == slot) row.ClearPause();
+            if (Slot(row.LastActivityUtc, mode) > slot) return;
             row.Busy = true;
             row.Activity = CallerQueue.Busy;
             if (time > row.LastActivityUtc) row.LastActivityUtc = time;
@@ -60,6 +71,11 @@ namespace JtdxAutoCq
         {
             long report;
             return foreignReports.TryGetValue(call, out report) && report >= Slot(time, mode);
+        }
+        internal bool AnsweredAnother(string call, long slot)
+        {
+            long report;
+            return foreignReports.TryGetValue(call, out report) && report == slot;
         }
         public void Invalidate()
         { foreach(CqStation row in rows)row.Available=false; locators.Clear(); Changed(); }
@@ -202,7 +218,7 @@ namespace JtdxAutoCq
             return now - row.HeardUtc <= TimeSpan.FromSeconds(age);
         }
         public bool CanTry(CqStation row, DateTime now, bool allowWorked = false)
-        { return Fresh(row, now) && (allowWorked || !row.Worked) && now >= row.NextTryUtc; }
+        { return Fresh(row, now) && !row.AlreadyTried && (allowWorked || !row.Worked) && now >= row.NextTryUtc; }
 
         public CqStation Next(DateTime now, Predicate<string> canCall = null, bool includeSignoffs = false,
             Predicate<CqStation> eligible = null, bool allowWorked = false, Func<CqStation, int> priority = null)
@@ -214,28 +230,43 @@ namespace JtdxAutoCq
                 .OrderByDescending(r=>priority == null ? 0 : priority(r)).ThenByDescending(r=>r.HeardUtc)
                 .ThenBy(r=>r.LastAttemptUtc).FirstOrDefault();
         }
-        public void Attempt(string call,DateTime now)
-        {CqStation row=Find(call);if(row==null)return;row.LastAttemptUtc=now;row.NextTryUtc=now.AddMinutes(5);row.MonitorRetryUntilUtc=DateTime.MinValue;Changed();}
-        public void Failed(string call,DateTime now,bool monitoring=false)
-        {CqStation row=Find(call);if(row==null)return;row.NextTryUtc=now.AddMinutes(5);row.MonitorRetryUntilUtc=monitoring?row.NextTryUtc:DateTime.MinValue;Changed();}
+        public void Attempt(string call, DateTime now)
+        {
+            CqStation row = Find(call);
+            if (row == null) return;
+            // Consume this decode even if JTDX replays it or rejects the call before TX.
+            row.LastAttemptUtc = row.HeardUtc > now ? row.HeardUtc : now;
+            row.ClearPause();
+            Changed();
+        }
+        public void Failed(string call, DateTime now, bool monitoring = false, long? replySlot = null)
+        {
+            CqStation row = Find(call);
+            if (row == null) return;
+            row.NextTryUtc = now.AddMinutes(5);
+            row.MonitorRetryUntilUtc = monitoring ? row.NextTryUtc : DateTime.MinValue;
+            row.UnansweredSlot = replySlot;
+            Changed();
+        }
         public IEnumerable<CqStation> MonitorTimeouts(DateTime now)
         {return rows.Where(row=>row.MonitorRetryUntilUtc>now).OrderBy(row=>row.MonitorRetryUntilUtc);}
         public void ClearMonitorTimeouts()
         {
             foreach(CqStation row in rows.Where(row=>row.MonitorRetryUntilUtc!=DateTime.MinValue))
-            {row.NextTryUtc=DateTime.MinValue;row.MonitorRetryUntilUtc=DateTime.MinValue;}
+                row.ClearPause();
             Changed();
         }
         public void Complete(string call)
-        {call=Callsign.Clean(call);worked.Add(call);CqStation row=Find(call);if(row==null)return;row.Worked=true;row.MonitorRetryUntilUtc=DateTime.MinValue;Changed();}
+        {call=Callsign.Clean(call);worked.Add(call);CqStation row=Find(call);if(row==null)return;row.Worked=true;row.ClearPause();Changed();}
         public void Retry(string call)
-        {CqStation row=Find(call);if(row==null)return;worked.Remove(row.Call);row.NextTryUtc=DateTime.MinValue;row.MonitorRetryUntilUtc=DateTime.MinValue;row.Worked=false;Changed();}
+        {CqStation row=Find(call);if(row==null)return;worked.Remove(row.Call);row.ClearPause();row.LastAttemptUtc=DateTime.MinValue;row.Worked=false;Changed();}
         public string State(CqStation row,DateTime now)
         {
             if(row.Worked)return "Связь записана";
             if(row.Busy)return row.Activity;
             if(!Fresh(row,now))return row.Signoff == null ? "Нет свежего CQ" : "Нет свежего " + row.Signoff;
             if(now<row.NextTryUtc)return "Повтор после "+row.NextTryUtc.ToLocalTime().ToString("HH:mm:ss");
+            if(row.AlreadyTried)return "Жду новое сообщение";
             return "Можно вызвать";
         }
     }

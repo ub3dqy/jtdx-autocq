@@ -114,10 +114,60 @@ static class RenderScreenshots
             Save(form,Path.Combine(directory,"busy-target-demo.png"));
         }
     }
+    static void SaveMonitorRetries(string directory)
+    {
+        using (var form = new MainForm(true))
+        {
+            ((Timer)Field(form, "timer")).Stop();
+            var engine = (AutoCqEngine)Field(form, "engine");
+            engine.Options.MonitorCalls = new[] { "W4ABC", "W5ABC" };
+            ((CheckBox)Field(form, "monitor")).Checked = true;
+            DateTime now = DateTime.UtcNow;
+            DateTime at = now.Date.AddSeconds(Math.Floor(now.TimeOfDay.TotalSeconds / 30) * 30 - 180);
+            engine.Cqs.SetContext(new RadioStatus());
+            engine.Cqs.SetContext(engine.Status);
+            engine.Start(at);
+            Action<int,string> receive = (sec, text) => {
+                var heard = at.AddSeconds(sec);
+                engine.OnDecode(new DecodedMessage { IsNew = false, Mode = "~", Snr = -9, DeltaFrequency = 1450,
+                    Milliseconds = (uint)heard.TimeOfDay.TotalMilliseconds, Message = text }, heard.AddSeconds(14));
+                engine.Tick(heard.AddSeconds(14.1), true);
+            };
+            Action<int,string> sent = (sec, call) => engine.OnLine(at.AddSeconds(sec).ToString("yyyyMMdd_HHmmss")
+                + ".000(0) Transmitting 14.074 MHz + 1450Hz FT8: " + call + " K1ABC -09", at.AddSeconds(sec));
+            Action<int,string> stop = (sec, reason) => {
+                engine.OnLine("Halt Tx triggered at RX: " + reason, at.AddSeconds(sec));
+                Invoke(form, "SetDemoStatus", false, false, "", true);
+                engine.Tick(at.AddSeconds(sec + 0.1), true);
+            };
+            receive(15, "CQ W4ABC FN20");
+            sent(30, "W4ABC"); sent(60, "W4ABC");
+            stop(89, "AutoCQ, counter triggered");
+            receive(105, "CQ W5ABC FN20");
+            sent(120, "W5ABC");
+            ((TextBox)Field(form, "journal")).Clear();
+            engine.OnLine(at.AddSeconds(135).ToString("yyyyMMdd_HHmmss") + " -08 0.1 1450 ~ W9XYZ W5ABC -17", at.AddSeconds(149));
+            stop(149, "readFromStdout, not owner of the frequency or reply to other");
+            receive(165, "W9XYZ W5ABC RR73");
+            ((TabControl)Field(form,"lists")).SelectedIndex = 2;
+            Invoke(form, "UpdateEditors");
+            Invoke(form, "UpdateUi");
+            var view = (ListView)Field(form,"timeoutView");
+            if (view.Items.Count != 1 || view.Items[0].Text != "W4ABC" || engine.Status.DxCall != "W5ABC")
+                throw new Exception("Expected W4ABC on pause and W5ABC selected. Rows " + view.Items.Count
+                    + ", DX " + engine.Status.DxCall + Environment.NewLine + ((TextBox)Field(form, "journal")).Text);
+            Save(form, Path.Combine(directory, "monitor-timeouts-demo.png"));
+        }
+    }
     [STAThread] static void Main(string[] args)
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        if (args.Length == 1 || args[1] == "monitor-retries")
+        {
+            SaveMonitorRetries(directory);
+            if (args.Length > 1) return;
+        }
         if (args.Length==1 || args[1]=="tune")
         {
             using (var form=new MainForm(true))
@@ -320,8 +370,6 @@ static class RenderScreenshots
             foreach(string call in new[]{"JA1BBB","CE1AAA"})
                 monitor.Cqs.Observe(new DecodedMessage{IsNew=false,Milliseconds=(uint)now.TimeOfDay.TotalMilliseconds,Snr=-12,DeltaTime=0.1,DeltaFrequency=1800,Mode="~",Message="CQ "+call+" FF46"},monitor.Status,now);
             monitor.Cqs.Failed("JA1BBB",now.AddSeconds(-72),true);monitor.Cqs.Failed("CE1AAA",now.AddSeconds(-185),true);
-            ((TabControl)Field(form,"lists")).SelectedIndex=2;Invoke(form,"UpdateUi");
-            Save(form,Path.Combine(directory,"monitor-timeouts-demo.png"));
             var outside=new DecodedMessage{IsNew=false,Milliseconds=(uint)now.TimeOfDay.TotalMilliseconds,Snr=-9,DeltaTime=0.1,DeltaFrequency=1700,Mode="~",Message="CQ DL1AAA JO62"};
             monitor.Cqs.Observe(outside,monitor.Status,now);
             ((TabControl)Field(form,"lists")).SelectedIndex=1;Invoke(form,"UpdateUi");

@@ -42,6 +42,8 @@ function render(source) {
         'After Tune in JTDX': 'after-tune',
         'Если корреспондент повторяет рапорт': 'repeated-report',
         'When the other station repeats its report': 'repeated-report',
+        'Станции, которые не ответили': 'monitor-retries',
+        'Stations that did not answer': 'monitor-retries',
         'Удалённое управление': 'remote',
         'Remote control': 'remote',
         'Восстановление USB и запуск JTDX': 'ic7300-usb',

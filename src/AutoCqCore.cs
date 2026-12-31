@@ -978,18 +978,23 @@ namespace JtdxAutoCq
             string next = Monitoring ? "Возвращаюсь на приём." : "Выбираю следующую станцию или CQ.";
             string station = String.IsNullOrEmpty(call) ? "" : " " + call;
             string notice = "JTDX завершил вызов" + station + ". " + next;
-            if (AnsweredElsewhere && stoppingRetry == call && call == attemptCall)
-                notice = call + " отвечает " + busyRecipient + ". Пропускаю повтор. " + next;
-            else if (busyTarget) notice = "JTDX прервал вызов" + station + ". " + next;
+            bool ourAttempt = attemptCall == call && lastInitialSlot >= 0;
+            long replySlot = lastInitialSlot + 1;
+            bool repliedElsewhere = ourAttempt && (AnsweredElsewhere || Cqs.AnsweredAnother(call, replySlot));
+            bool exhausted = ourAttempt && InitialCallLimitReached && lastAttemptReplySlot != replySlot
+                && !busyTarget && !repliedElsewhere;
+            if (repliedElsewhere)
+                notice = call + " отвечает " + (busyRecipient ?? "другой станции") + ". Жду новый CQ или прощание. " + next;
+            else if (busyTarget) notice = "JTDX прервал вызов" + station + ". Жду новое сообщение. " + next;
             else if (yieldingToCaller) notice = "Нет ответа от " + call + ". Отвечаю станции, которая зовёт нас сейчас.";
-            else if (noDecode) notice = "JTDX не декодировал станцию " + call + ". " + next;
-            else if (attemptCall == call && initialTransmissions >= sessionCallAttempts && !attemptAnswered)
+            else if (exhausted)
                 notice = "Лимит попыток " + call + " исчерпан. " + next;
+            else if (noDecode) notice = "JTDX не декодировал станцию " + call + ". " + next;
             WaitingStation queued = Waiting.Find(call);
             if (queued == null || queued.PauseReason != CallerQueue.Busy)
             {
                 Waiting.Pause(call, CallerQueue.NoAnswer, now);
-                Cqs.Failed(call, now, Monitoring);
+                if (exhausted) Cqs.Failed(call, now, Monitoring, replySlot);
             }
             ResetContact();
             ResetCqRound(keepPendingHalt: true);
@@ -1811,7 +1816,7 @@ namespace JtdxAutoCq
             if (row.Busy) return String.IsNullOrEmpty(row.Activity) ? "Станция ведёт другой обмен." : row.Activity + ".";
             if (now < row.NextTryUtc)
                 return "Пауза после вызова до " + row.NextTryUtc.ToLocalTime().ToString("HH:mm:ss") + ". Затем нужно свежее сообщение.";
-            if (!Cqs.Fresh(row, now)) return "Жду свежее сообщение от этой станции.";
+            if (!Cqs.Fresh(row, now) || row.AlreadyTried) return "Жду свежее сообщение от этой станции.";
             if (!Armed) return "Автомат выключен. Сообщение можно выбрать для ручного вызова.";
             if (finishing) return "Время сеанса вышло. AutoCQ заканчивает текущую связь и очередь.";
             if (Monitoring)
