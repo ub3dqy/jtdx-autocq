@@ -127,6 +127,60 @@ static class ProtectionTests
 
     internal static void RunAll(Action<string,Action> run)
     {
+        run("Meter timing separates COM, worker and UI delivery times without retaining private error text",delegate {
+            var clock=new Stopwatch();
+            var timing=new MeterTiming(clock,-700);
+            timing.Step("OmniRig Status","1C00");
+            Check(timing.Describe(2100).Contains("CI-V 1C00 · 2100 мс"));
+            timing.Core();
+            timing.Step("ответ","1516");
+            timing.Failed(new TimeoutException("private"));
+            timing.Completed();
+            timing.Delivered(2500);
+            string detail=timing.Describe(5000);
+            Check(detail.Contains("окно AutoCQ · 2500 мс") && detail.Contains("замер за 700 мс") &&
+                detail.Contains("1516 · TimeoutException") && !detail.Contains("private"));
+        });
+        run("Meter deadline logs pending OmniRig phase after Halt and accepts only a later RX sample in both guard modes",delegate {
+            foreach (bool guard in new[]{false,true})
+            using (var form=new MainForm(true))
+            {
+                ((Timer)Get(form,"timer")).Stop();
+                Set(form,"meterProfile",true);
+                Set(form,"usb",new UsbRecovery());
+                var h=(MeterHistory)Get(form,"meterHistory");
+                h.Guarding=h.Limits.StopTx=guard;
+                var engine=(AutoCqEngine)Get(form,"engine");
+                var trace=(SessionTraceBuffer)Get(form,"sessionTrace");
+                var halt=(HaltTiming)Get(form,"haltTiming");
+                var now=DateTime.UtcNow;
+                engine.Start(now);
+                trace.Start(now,engine.Status,engine.Options,false,"Автомат CQ");
+                engine.Status.Transmitting=engine.Status.TxEnabled=true;
+                Call(form,"OnMeterFrame",Tx(65,40),0L,0L,Utc);
+                var timing=new MeterTiming(new Stopwatch(),0);
+                timing.Step("OmniRig Status","1C00");
+                Set(form,"meterTiming",timing);
+                Set(form,"pendingMeter",Get(form,"channel"));
+                Set(form,"lastQsoUtc",now.AddSeconds(-2));
+                int sent=0;
+                engine.RequestHalt=delegate {
+                    ++sent;
+                    Check(!Array.Exists(trace.Snapshot().Frames,f=>f.Timing));
+                    halt.Sent(3128,now,true,true);
+                };
+                Call(form,"CheckMeterDeadline",3128L);
+                Check(!engine.Armed && sent==1 && !trace.Active && h.Locked==guard);
+                var info=Array.FindAll(trace.Snapshot().Frames,f=>f.Timing);
+                Check(info.Length==1 && info[0].Text.Contains("3128 мс") && info[0].Text.Contains("CI-V 1C00") &&
+                    info[0].Text.Contains(guard ? "защита TX" : "контроль связи USB") && info[0].Text.Contains("запись QSO"));
+                Call(form,"OnMeterFrame",Rx(),3100L,3300L,Utc);
+                Check(Array.FindAll(trace.Snapshot().Frames,f=>f.Timing).Length==1);
+                Call(form,"OnMeterFrame",Rx(),3800L,3900L,Utc);
+                info=Array.FindAll(trace.Snapshot().Frames,f=>f.Timing);
+                Check(info.Length==2 && info[1].Text.Contains("RX по CI-V через 772 мс") && !engine.Armed && sent==1);
+            }
+        });
         run("After Tune the IC-7300 must confirm RX on the same dial with a new poll and no alarm",delegate {
             using (var form=new MainForm(true))
             {
@@ -666,6 +720,8 @@ static class ProtectionTests
                 Check(h.Guarding==!dial && Get(main,"meters")==null && (bool)Get(main,"meterPolling") && Flag(main,"MeterBlocked"));
                 Call(main,"OnMeterFrame",Rx(),0L,0L,Utc);
                 engine.Start(DateTime.UtcNow);
+                var trace=(SessionTraceBuffer)Get(main,"sessionTrace");
+                trace.Start(DateTime.UtcNow,engine.Status,engine.Options,false,"Автомат CQ");
                 engine.Status.TxEnabled=engine.Status.Transmitting=true;
                 Action original=engine.RequestHalt;
                 engine.RequestHalt=delegate {
@@ -679,6 +735,12 @@ static class ProtectionTests
                 var halt=QtPacket.Parse(received);
                 Check(sender.Port==bridge.Port && halt.Id=="JTDX" && halt.Schema==2 && halt.Type==8 &&
                     received.Length==21 && received[20]==0 && h.Locked && !engine.Armed);
+                Check(!trace.Active && Array.Exists(trace.Snapshot().Frames,f=>f.Timing && f.Kind==TraceEvent.Command && f.Text=="Стоп TX"));
+                string stamp=DateTime.UtcNow.ToString("yyyyMMdd_HHmmss.fff",System.Globalization.CultureInfo.InvariantCulture);
+                Call(main,"ReadRadioLine",stamp+"(0)  Halt Tx triggered at TX: UDP request 14.074 MHz FT8: CQ K1ABC FN20");
+                Call(main,"ReadRadioLine",stamp+"(0)  handle_transceiver_update PTT Off Split Off s.frequency:14074000 s.tx_frequency:0");
+                Check(Array.Exists(trace.Snapshot().Frames,f=>f.Timing && f.Text.Contains("JTDX UDP (TX)")) &&
+                    Array.Exists(trace.Snapshot().Frames,f=>f.Timing && f.Text.Contains("PTT Off через")));
             }
         });
         run("Protection stays latched after closing panel, resets on RX without starting TX",delegate {

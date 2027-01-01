@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="author" content="UB3DQY"><title>Using AutoCQ · UB3DQY</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="guide.css"></head><body><main><h1>Using AutoCQ</h1>
-<p>Guide for AutoCQ 0.9.82 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
+<p>Guide for AutoCQ 0.9.83 · <strong>UB3DQY</strong> · <a href="user-guide.ru.html">Русский</a> · <a href="https://github.com/ub3dqy/jtdx-autocq/blob/main/README.en.md">Project overview</a></p>
 <p>AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.</p>
 <p>Monitoring works differently: JTDX listens until a wanted country or callsign appears, calls that station, then returns to receive. The application interface is currently in Russian; this guide includes the labels you will see.</p>
 <h2>1. Downloads</h2>
@@ -289,6 +289,22 @@
 <p>AutoCQ keeps up to 20 minutes of the latest session events in memory. Use <strong>«Сохранить XML…»</strong> (Save XML) to keep that segment or <strong>«Открыть XML…»</strong> (Open XML) to review a saved trace. The file contains callsigns and message text.</p>
 <p>To compare settings for CQ or ordinary station monitoring, choose <strong>«Настройки из записи»</strong> (Recorded settings) or a saved profile and click <strong>«Прогнать запись»</strong> (Replay trace). AutoCQ compares commands offline and shows the first difference it finds. You can also use the timeline and filters to review award and expedition sessions.</p>
 <p><img loading="lazy" src="session-trace-demo.png" alt="A session timeline with AutoCQ commands and JTDX transmissions"></p>
+<h3 id="stop-timing">Stop timing</h3>
+<p>If contact with the IC-7300 is lost during transmission, check TX on the radio immediately. If transmission continues, stop it manually. Review the timeline afterwards.</p>
+<ol>
+<li>Open <strong>«Журнал и дипломы → Разбор сеанса»</strong> (Review a session) and check <strong>«Задержки и остановки»</strong> (Delays and stops). The filter covers the entire session regardless of the callsign entered.</li>
+<li>Select a row to read the details below the list. The left column shows when AutoCQ recorded the event in UTC.</li>
+<li>Click <strong>«Текущий сеанс»</strong> (Current session) to refresh the readings. AutoCQ tracks the response for up to 30 seconds. When there are retries, measurements start with the first command. Click <strong>«Сохранить XML…»</strong> (Save XML) before starting a new session to keep the record.</li>
+</ol>
+<div class="table-scroll"><table><thead><tr><th>Entry</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>IC-7300 · без замера</td><td>Time without fresh readings, the delayed polling stage and the active check. With USB recovery enabled, the link check can stop automation even in warning-only mode for SWR and Po.</td></tr>
+<tr><td>IC-7300 · задержка опроса</td><td>Time spent polling and waiting for the AutoCQ window to process the result. If readings go stale after a QSO, the log also shows how recently JTDX logged it. Timing alone cannot establish the cause.</td></tr>
+<tr><td>HaltTX · JTDX UDP</td><td>Time from sending the command to the JTDX log timestamp for handling it, followed by the extra time until AutoCQ read the line.</td></tr>
+<tr><td>HaltTX · JTDX PTT Off</td><td>Time from sending the command until JTDX logged PTT Off.</td></tr>
+<tr><td>HaltTX · IC-7300 подтвердил RX</td><td>Time until a complete reading confirmed receive on the radio. Only polls started after the command count.</td></tr>
+</tbody></table></div>
+<p>A missing event leaves that part of the sequence unknown. In particular, PTT Off in JTDX cannot guarantee the radio has switched to receive. Search %LOCALAPPDATA%\JtdxAutoCQ\runtime.log for «без замера», «задержка опроса» and «HaltTX» to find the same measurements.</p>
+<p><img loading="lazy" src="stop-timing-demo.png" alt="OmniRig polling stage and JTDX and IC-7300 response times after a stop"></p>
 <h2>Main logbook and profiles</h2>
 <p><strong>«Журнал и дипломы»</strong> (Logbook and awards) sits next to the station list. Open <strong>«Основной журнал»</strong> (Main logbook) to see which history AutoCQ uses. When AutoCQ can identify the open LogHX logbook, it offers that file automatically. If the source is JTDX and the complete history lives elsewhere, click <strong>«Выбрать файл»</strong> (Choose file) and select your LogHX logbook (.lhx2) or an ADIF export (.adi, .adif). AutoCQ reads a copy of the LogHX database while the logger stays open.</p>
 <p><img loading="lazy" src="logbook-source-demo.png" alt="Choosing the main logbook"></p>

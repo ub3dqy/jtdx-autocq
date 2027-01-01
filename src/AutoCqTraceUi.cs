@@ -9,6 +9,8 @@ namespace JtdxAutoCq
     {
         readonly Button pauseAfterQso = new Button();
         readonly SessionTraceBuffer sessionTrace = new SessionTraceBuffer();
+        readonly HaltTiming haltTiming;
+        DateTime lastQsoUtc;
         SessionTraceDialog traceDialog;
         DateTime nextAuxiliaryRefresh;
 
@@ -49,11 +51,17 @@ namespace JtdxAutoCq
         void TraceAction(TraceEvent kind, string text, bool connected = false)
         {
             if (sessionTrace.Active) sessionTrace.Add(new TraceFrame { Kind = kind, AtUtc = DateTime.UtcNow,
-                Text = text, Connected = connected });
+                Text = text, Connected = connected, Timing=stoppingForFault && kind==TraceEvent.Command });
         }
 
         void TraceCommand(string action, string text = null)
         { TraceAction(TraceEvent.Command, SessionTrace.Command(action, text)); }
+
+        void TraceTiming(string message)
+        {
+            sessionTrace.Timing(DateTime.UtcNow,message);
+            DiagnosticEvent(message);
+        }
 
         void StopTraced(string reason, bool halt)
         {
@@ -64,12 +72,16 @@ namespace JtdxAutoCq
         void ReadRadioLine(string line)
         {
             DateTime now = DateTime.UtcNow;
+            long seen=icomClock.ElapsedMilliseconds;
             if (sessionTrace.Active && line.Length <= 2048)
                 sessionTrace.Add(new TraceFrame { Kind = TraceEvent.Native, AtUtc = now, Text = line });
             if (meterProfile) ObserveNativeDial(line,now);
             decodeDiagnostics.Line(line, now);
             engine.OnLine(line, now);
             if (!demo) IcomError(line);
+            if (line.IndexOf(" QSO logged: ",StringComparison.Ordinal)>=0)
+                lastQsoUtc=AutoCqEngine.RadioTime(line) ?? DateTime.MinValue;
+            haltTiming.Line(line,now,seen);
         }
 
         void ShowSessionTrace()
@@ -83,7 +95,10 @@ namespace JtdxAutoCq
             traceDialog = new SessionTraceDialog(sessionTrace.Snapshot, preferences.Profiles.ToArray(), call => {
                 DxccCountry country = table == null ? null : table.Find(call);
                 return country == null ? null : country.Prefix;
-            }, () => Guard(() => OpenGuide("session-trace", "разбор-сеанса")));
+            }, () => Guard(delegate {
+                if (traceDialog.ShowTiming) OpenGuide("stop-timing", "задержки-при-остановке");
+                else OpenGuide("session-trace", "разбор-сеанса");
+            }));
             traceDialog.Show(this);
         }
 
@@ -103,6 +118,14 @@ namespace JtdxAutoCq
                     new TraceFrame { AtUtc = at.AddSeconds(30), Kind = TraceEvent.Native, Text = "20260115_183030.000(0) Transmitting 14.074 MHz + 1500Hz FT8: W2ABC K1ABC -10" },
                     new TraceFrame { AtUtc = at.AddSeconds(90), Kind = TraceEvent.Native, Text = "20260115_183130.000(0) Transmitting 14.074 MHz + 1500Hz FT8: W2ABC K1ABC RR73" },
                     new TraceFrame { AtUtc = at.AddSeconds(119), Kind = TraceEvent.Decision, Text = "Получено заключительное 73 от W2ABC." },
+                    new TraceFrame { AtUtc = at.AddSeconds(120), Kind = TraceEvent.Native, Text = "20260115_183200.000(0) Transmitting 14.074 MHz + 1500Hz FT8: CQ K1ABC FN20" },
+                    new TraceFrame { AtUtc = at.AddSeconds(123), Kind = TraceEvent.Stop, Connected=true, Text = "Нет свежего ответа IC-7300 по CI-V. Автомат остановлен. Проверьте TX на трансивере." },
+                    new TraceFrame { AtUtc = at.AddSeconds(123), Kind = TraceEvent.Command, Timing=true, Text = "Стоп TX" },
+                    new TraceFrame { AtUtc = at.AddSeconds(123.04), Kind = TraceEvent.Decision, Timing=true, Text = "IC-7300 · без замера 3080 мс · вызов OmniRig SendCustomCommand · CI-V 1C00 · 2370 мс · опрос 2380 мс · нет полного замера · контроль связи USB · интервал таймера AutoCQ 154 мс · пакет JTDX 260 мс назад" },
+                    new TraceFrame { AtUtc = at.AddSeconds(125.06), Kind = TraceEvent.Decision, Timing=true, Text = "HaltTX · через 2060 мс жду · UDP в журнале JTDX · PTT Off · RX по CI-V" },
+                    new TraceFrame { AtUtc = at.AddSeconds(126.48), Kind = TraceEvent.Decision, Timing=true, Text = "HaltTX · JTDX UDP (TX) через 3400 мс · строка прочитана ещё через 80 мс" },
+                    new TraceFrame { AtUtc = at.AddSeconds(126.9), Kind = TraceEvent.Decision, Timing=true, Text = "HaltTX · JTDX PTT Off через 3800 мс · строка прочитана ещё через 100 мс" },
+                    new TraceFrame { AtUtc = at.AddSeconds(127.2), Kind = TraceEvent.Decision, Timing=true, Text = "HaltTX · IC-7300 подтвердил RX по CI-V через 4200 мс" },
                 } };
             return new SessionTraceDialog(() => trace, new OperatorProfile[0], call => null, () => { });
         }

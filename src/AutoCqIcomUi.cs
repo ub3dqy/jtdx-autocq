@@ -356,15 +356,21 @@ namespace JtdxAutoCq
             nextUsbCheck=0;
         }
 
+        bool stoppingForFault;
         void StopForRadioFault(string reason)
         {
-            if (remote!=null && (remote.Owned || remotePending!=null)) EndRemoteRun(reason,true);
-            else
+            stoppingForFault=true;
+            try
             {
-                ++historyStartRequest;
-                startingWithHistory=false;
-                StopTraced(reason,true);
+                if (remote!=null && (remote.Owned || remotePending!=null)) EndRemoteRun(reason,true);
+                else
+                {
+                    ++historyStartRequest;
+                    startingWithHistory=false;
+                    StopTraced(reason,true);
+                }
             }
+            finally { stoppingForFault=false; }
         }
 
         OmniRigChannel RetireRigChannel()

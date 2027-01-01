@@ -9,6 +9,9 @@ namespace JtdxAutoCq
         readonly MeterHistory meterHistory=new MeterHistory();
         long nextMeter, meterOpened, retryMeterDetails;
         OmniRigChannel pendingMeter;
+        MeterTiming meterTiming;
+        long nextSlowPollLog, lastMeterTick, meterTickGap;
+        string meterDeferred;
         volatile int meterEpoch;
         bool meterLost, meterProfile, meterPolling, meterConfirmed, ovfReported;
         string meterReason=MeterDisplay.Waiting;
@@ -187,6 +190,7 @@ namespace JtdxAutoCq
                 LatchStop("Защита IC-7300 · "+h.Trip+". Автомат остановлен. Проверяю снятие TX.");
             }
             else if (!h.Locked && warning!="") Log("IC-7300 · "+warning);
+            if (!frame.Tx && h.FreshRx(now)) haltTiming.Receive(sample,now);
             if (h.Locked && !meterConfirmed && h.FreshRx(now))
             {
                 meterConfirmed=true;
@@ -244,13 +248,27 @@ namespace JtdxAutoCq
             }
             string reason=h.RecentContact(now) ? "IC-7300 отвечает, нет данных для защиты TX" :
                 "Нет свежего ответа IC-7300 по CI-V";
+            // Freeze the observation before Stop changes the current sample.
+            // Do not write to disk until the halt request has been sent.
+            var utc=DateTime.UtcNow;
+            string detail=meterTiming==null ? "опрос ещё не начат" :
+                (pendingMeter==null ? "последний опрос · " : "")+meterTiming.Describe(now);
+            string source=h.Guarding ? "защита TX" : watchLink ? "контроль связи USB" : "индикация";
             bool tripped=LatchLinkLoss(now,false,reason);
             h.Expire(now);
             if (!tripped && watchLink && (engine.Armed || PossibleTx) && h.Last>=0)
                 StopForRadioFault(reason+". Автомат остановлен. Проверьте TX на трансивере.");
             if (tripped || h.Last>=0 || h.Guarding)
+            {
                 Log("IC-7300 · "+reason+". С момента последнего измерения или начала опроса "+age+
                     " мс. Опрос "+(pendingMeter!=null ? "ещё выполняется" : "не дал свежих данных")+".");
+                TraceTiming("IC-7300 · без замера "+age+" мс · "+
+                    (meterDeferred==null ? "" : "опрос отложен · "+meterDeferred+" · ")+detail+
+                    " · "+source+" · интервал таймера AutoCQ "+meterTickGap+" мс"+
+                    (lastSeen==default(DateTime) || lastSeen>utc ? "" : " · пакет JTDX "+(long)(utc-lastSeen).TotalMilliseconds+" мс назад")+
+                    (lastQsoUtc<=utc && (utc-lastQsoUtc).TotalSeconds<=30 ?
+                        " · запись QSO в JTDX "+(long)(utc-lastQsoUtc).TotalMilliseconds+" мс назад" : ""));
+            }
             meterLost=true;
             meterReason=reason+". Проверьте OmniRig";
             RefreshMeters();
@@ -296,17 +314,25 @@ namespace JtdxAutoCq
             if (!meterPolling)
             {
                 meterPolling=true;
+                meterTiming=null;
+                meterDeferred=null;
+                lastMeterTick=now;
                 meterOpened=nextMeter=now;
                 meterReason=MeterDisplay.Waiting;
                 RefreshMeters();
             }
             WatchTxDevice(now);
+            meterTickGap=now-lastMeterTick;
+            lastMeterTick=now;
             CheckMeterDeadline(now);
             var lane=channel;
             if (pendingMeter!=null && pendingMeter.Retired) { pendingMeter=null; ++meterEpoch; }
-            if (now<nextMeter || pendingMeter!=null || lane.Active || lane.Retired || catReading ||
-                repair!=null && repair.InFlight ||
-                rigReading || usbReading || checkingPort || remotePending!=null && !startingWithHistory) return;
+            if (now<nextMeter || pendingMeter!=null) return;
+            meterDeferred=catReading ? "проверка CAT" : repair!=null && repair.InFlight ? "восстановление" :
+                rigReading ? "проверка трансивера" : usbReading || checkingPort ? "проверка USB" :
+                remotePending!=null && !startingWithHistory ? "команда пульта" :
+                lane.Active || lane.Retired ? "канал OmniRig занят" : null;
+            if (meterDeferred!=null) return;
             nextMeter=now+600;
             pendingMeter=lane;
             int epoch=meterEpoch;
@@ -317,26 +343,35 @@ namespace JtdxAutoCq
             bool pollTuner=meters!=null;
             waitingDetails=details;
             DateTime utc=DateTime.UtcNow;
+            var timing=meterTiming=new MeterTiming(icomClock,now);
             if (!lane.TryPollMeters(delegate {
                 MeterFrame frame=null;
                 Func<bool> valid=()=>!lane.Retired && meterEpoch==epoch &&
                     icomClock.ElapsedMilliseconds-now<MeterBudget;
                 try
                 {
+                    timing.Step("занятие канала OmniRig");
                     using (lane.Enter(icomClock,0))
-                        if (valid()) frame=new RemoteOmniRig { ObservedDial=msg=>IcomReturn(()=>DiagnosticEvent(msg)) }
+                        if (valid()) frame=new RemoteOmniRig { Timing=timing, ObservedDial=msg=>IcomReturn(()=>DiagnosticEvent(msg)) }
                             .ReadMeters(valid,details,emergency,
                             (tx,hz)=>PostMeterResult(lane,epoch,now,at=>OnMeterContact(now,at,tx,hz)),
-                            core=>PostMeterResult(lane,epoch,now,at=>OnMeterFrame(core,now,at,utc)),
+                            core=>{ timing.Core(); PostMeterResult(lane,epoch,now,at=>OnMeterFrame(core,now,at,utc)); },
                             ()=>pollTuner && valid() && icomClock.ElapsedMilliseconds-now<MeterBudget-350);
                 }
-                catch (Exception) { } // The UI clock expires old data independently of this worker.
+                catch (Exception error) { timing.Failed(error); }
+                timing.Completed();
                 IcomReturn(delegate {
                     if (pendingMeter!=lane) return;
                     pendingMeter=null;
                     waitingDetails=false;
-                    if (lane.Retired || meterEpoch!=epoch || MeterSuspended) return;
                     long at=icomClock.ElapsedMilliseconds;
+                    timing.Delivered(at);
+                    if (at-now>=MeterBudget && (at>=nextSlowPollLog || at-now>=MeterHistory.StaleMs && meterLost))
+                    {
+                        nextSlowPollLog=at+10000;
+                        TraceTiming("IC-7300 · задержка опроса · "+timing.Describe(at));
+                    }
+                    if (lane.Retired || meterEpoch!=epoch || MeterSuspended) return;
                     if (frame==null || !valid())
                     {
                         if (h.Last!=now)
@@ -355,6 +390,8 @@ namespace JtdxAutoCq
             }))
             {
                 pendingMeter=null;
+                meterDeferred="очередь OmniRig занята";
+                meterTiming=null;
                 waitingDetails=false;
             }
         }

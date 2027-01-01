@@ -163,6 +163,21 @@ static class RenderScreenshots
     {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         string directory=Path.GetFullPath(args[0]);Directory.CreateDirectory(directory);
+        if (args.Length==1 || args[1]=="stop-timing")
+        {
+            using (var main=new MainForm(true))
+            using (var form=(Form)Invoke(main,"TraceDemoForm"))
+            {
+                ((Timer)Field(main,"timer")).Stop();
+                if (args.Length>1) Save(form,Path.Combine(directory,"session-trace-demo.png"),true);
+                ((CheckBox)Field(form,"timing")).Checked=true;
+                var list=(ListView)Field(form,"events");
+                if (list.VirtualListSize!=7) throw new Exception("Stop timing filter lost events.");
+                list.SelectedIndices.Add(2);
+                Save(form,Path.Combine(directory,"stop-timing-demo.png"),true);
+            }
+            if (args.Length>1) return;
+        }
         if (args.Length == 1 || args[1] == "monitor-retries")
         {
             SaveMonitorRetries(directory);

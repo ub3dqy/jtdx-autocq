@@ -15,8 +15,11 @@ namespace JtdxAutoCq
         readonly Label details, count;
         readonly TextBox callsign = new TextBox { MaxLength = 32, CharacterCasing = CharacterCasing.Upper };
         readonly CheckBox decodes = new CheckBox { Text = "Показывать декоды" };
+        readonly CheckBox timing = new CheckBox { Text = "Задержки и остановки", Name = "stopTiming" };
+        internal bool ShowTiming { get { return timing.Checked; } }
+        readonly Label resultTitle;
         readonly ListView events = new ListView {
-            View = View.Details, FullRowSelect = true, GridLines = true, VirtualMode = true, ShowItemToolTips = true,
+            View = View.Details, FullRowSelect = true, GridLines = true, VirtualMode = true, ShowItemToolTips = true, HideSelection=false,
         };
         readonly ComboBox profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         readonly TextBox result = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
@@ -41,10 +44,12 @@ namespace JtdxAutoCq
             callsign.AccessibleName = "Точный позывной";
             Place(callsign, 110, 137, 172, 30);
             Place(decodes, 301, 136, 213, 30);
+            Place(timing, 519, 136, 221, 30);
             count = LabelAt("", 743, 141, 238, 24);
             count.TextAlign = System.Drawing.ContentAlignment.TopRight;
             callsign.TextChanged += delegate { ApplyFilter(); };
             decodes.CheckedChanged += delegate { ApplyFilter(); };
+            timing.CheckedChanged += delegate { SetTrace(trace); };
 
             events.Columns.Add("Дата и время UTC", 174);
             events.Columns.Add("Событие", 163);
@@ -59,8 +64,13 @@ namespace JtdxAutoCq
                 }) { ToolTipText = text };
             };
             Place(events, 23, 174, 958, 309);
+            events.SelectedIndexChanged += delegate {
+                if (!ShowTiming || busy || events.SelectedIndices.Count==0) return;
+                int index=events.SelectedIndices[0];
+                if (index<visible.Length) result.Text=EventText(visible[index]);
+            };
 
-            LabelAt("Настройки для прогона", 23, 499, 181, 24);
+            resultTitle=LabelAt("Настройки для прогона", 23, 499, 181, 24);
             profile.AccessibleName = "Настройки для прогона";
             profile.Items.Add("Настройки из записи");
             foreach (OperatorProfile item in this.profiles) profile.Items.Add(item.Name ?? "");
@@ -101,7 +111,11 @@ namespace JtdxAutoCq
 
         void UpdateButtons()
         {
-            refresh.Enabled = !busy;
+            refresh.Enabled = timing.Enabled = !busy;
+            callsign.Enabled = decodes.Enabled = !ShowTiming;
+            profile.Visible = replay.Visible = !ShowTiming;
+            resultTitle.Text = ShowTiming ? "Подробности события" : "Настройки для прогона";
+            result.AccessibleName = ShowTiming ? resultTitle.Text : "Результат прогона";
             open.Enabled = !busy;
             save.Enabled = !busy && trace != null;
             replay.Enabled = profile.Enabled = !busy && trace != null && trace.SupportsReplay;
@@ -111,13 +125,21 @@ namespace JtdxAutoCq
         {
             string call = Callsign.Clean(callsign.Text);
             bool showDecodes = decodes.Checked;
+            events.SelectedIndices.Clear();
             visible = trace == null ? new TraceFrame[0] : trace.Frames.Where(frame =>
+                ShowTiming ? frame.Timing || frame.Kind==TraceEvent.Stop :
                 frame.Kind != TraceEvent.Timer && frame.Kind != TraceEvent.Status && frame.Kind != TraceEvent.Clear
                 && (showDecodes || frame.Kind != TraceEvent.Decode)
                 && (call.Length == 0 || MentionsCall(EventText(frame), call))).ToArray();
             events.VirtualListSize = visible.Length;
             events.Invalidate();
             count.Text = "Событий · " + visible.Length;
+            if (ShowTiming && trace!=null)
+            {
+                result.Text=visible.Length==0 ? "В этой записи нет замеров задержек и остановок." :
+                    "Выберите событие в списке. Время указано по UTC.";
+                if (visible.Length>0) events.EnsureVisible(visible.Length-1);
+            }
         }
 
         static bool MentionsCall(string text, string call)
@@ -148,7 +170,7 @@ namespace JtdxAutoCq
                     return text.Contains("ransmitting ") && (text.Contains(" FT8:") || text.Contains(" FT4:"))
                         ? "Передача JTDX" : "Журнал JTDX";
                 case TraceEvent.Command: return "Команда AutoCQ";
-                case TraceEvent.Decision: return "Решение AutoCQ";
+                case TraceEvent.Decision: return frame.Timing ? "Диагностика" : "Решение AutoCQ";
                 case TraceEvent.Pause: return "Пауза";
                 case TraceEvent.Resume: return "Продолжение";
                 case TraceEvent.Stop: return "Остановка";

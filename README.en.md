@@ -123,6 +123,8 @@ An alarm blocks tuning and leaving bypass until you reset protection. If you end
 
 ![Retrying the IC‑7300 meter check](docs/ic7300-meters-retry.png)
 
+If automation stops because readings are late, open **«Журнал и дипломы → Разбор сеанса»** (Review a session) and check **«Задержки и остановки»** (Delays and stops). Select a row to see the OmniRig polling stage, JTDX response time or receive confirmation from the IC-7300. [How to read the timings](USER-GUIDE.en.md#stop-timing)
+
 **If USB drops during transmission, check TX on the IC-7300 immediately.** The stop request may never reach the radio. Stop TX manually if it continues. The start lock survives an AutoCQ restart. Remote operation requires an independent way to stop TX.
 
 The meter window shows the current step and countdown. Only when you are at the radio, have seen the green TX/RX light yourself and have disabled the amplifier, click **«Передачу снял вручную — восстановить связь»** (I stopped TX manually — restore the connection). Automation stays off. [Recovery guide](USER-GUIDE.en.md#usb-recovery-and-jtdx-startup)

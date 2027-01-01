@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.82.0")]
-[assembly: AssemblyFileVersion("0.9.82.0")]
+[assembly: AssemblyVersion("0.9.83.0")]
+[assembly: AssemblyFileVersion("0.9.83.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.82";
+        const string ModuleVersion = "0.9.83";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -276,6 +276,7 @@ namespace JtdxAutoCq
         public MainForm(bool demo, string jtdxPath = null)
         {
             this.demo = demo;
+            haltTiming=new HaltTiming(TraceTiming);
             if (!demo)
             {
                 settings = new SettingsManager(); operatorStore = new OperatorStateStore(settings.StateDirectory);
@@ -956,6 +957,8 @@ namespace JtdxAutoCq
                 || remote.Clock.ElapsedMilliseconds >= remoteStartUntil))
                 throw new InvalidOperationException("Срок команды пульта истёк.");
             engine.Start(started, search, expeditions);
+            haltTiming.Clear();
+            lastQsoUtc=DateTime.MinValue;
             dialStartedAt=icomClock.ElapsedMilliseconds;
             if (meterProfile) DiagnosticEvent("Контроль частоты · сеанс "+engine.SessionFrequency+" Гц · "+engine.Status.Mode);
             sessionTrace.Start(started, engine.Status, engine.Options, engine.UseNativeSelection,
@@ -1045,11 +1048,18 @@ namespace JtdxAutoCq
             }
             try
             {
-                if (clientId != null)
+                if (clientId != null && client != null && bridge.Client != null)
                 {
-                    Send(QtPacket.Halt(clientId, schema));
+                    var packet=QtPacket.Halt(clientId, schema);
+                    DateTime utc=DateTime.UtcNow;
+                    long sent=icomClock.ElapsedMilliseconds;
+                    Send(packet);
+                    bool tx=engine.Status!=null && engine.Status.Transmitting ||
+                        meterProfile && meterHistory.Live!=null && meterHistory.Live.Tx;
+                    haltTiming.Sent(sent,utc,tx,meterProfile && (tx || stoppingForFault));
                     DiagnosticEvent("TX COMMAND HaltTX endpoint=" + client);
                 }
+                else if (stoppingForFault) TraceTiming("HaltTX · нет адреса JTDX, команда не отправлена");
                 UpdateNativeSelection(DateTime.UtcNow);
             }
             catch (SocketException e) { Log("Команда остановки: " + e.Message); }
@@ -1082,6 +1092,7 @@ namespace JtdxAutoCq
         {
             if (client == null || !client.Equals(bridge.Client))
             {
+                haltTiming.Clear();
                 SelectCatProfile();
                 engine.Waiting.Invalidate(); engine.Cqs.Invalidate();
                 replayRequested = nativeStatusSeen = selectionHeld = managedSession = listenAfter73 = repeatFinal73 = false;
@@ -1146,6 +1157,7 @@ namespace JtdxAutoCq
                     IcomTick();
                     if (remote != null) RemoteTick();
                     MeterTick();
+                    haltTiming.Tick(icomClock.ElapsedMilliseconds);
                     if (running && settings.Record != null) hadProcess = true;
                     if (!running && hadProcess && !RepairClosing)
                     {

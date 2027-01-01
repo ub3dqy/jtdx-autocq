@@ -334,6 +334,7 @@ namespace JtdxAutoCq
         string Query(string body, int replySize)
         { return Transfer(body,replySize,Access.Control); }
 
+        internal MeterTiming Timing;
         string MeterQuery(string body, int replySize)
         { return Transfer(body,replySize,Access.Meter); }
 
@@ -350,11 +351,14 @@ namespace JtdxAutoCq
             received = null;
             // CI-V USB Echo Back ON. For power commands only the echo is expected.
             int size = bytes.Length + (replySize == 0 ? 0 : replySize + 5);
+            if (Timing!=null) Timing.Step("OmniRig Status",body);
             if (!valid() || (body == "1801" ? (int)rig.Status != 3 :
                 ((int)rig.Status != 4 || (access==Access.Control && (int)rig.Tx != 0x200000)))) throw new InvalidOperationException();
             // Either COM getter above can return after STOP or a USB reset.
             if (!valid()) throw new OperationCanceledException();
+            if (Timing!=null) Timing.Step("вызов OmniRig SendCustomCommand",body);
             rig.SendCustomCommand(bytes,size,"");
+            if (Timing!=null) Timing.Step("ожидание ответа OmniRig",body);
             var clock = Stopwatch.StartNew();
             int timeout=access==Access.Meter && body=="1C01" ? 300 : 1200;
             while (received == null && clock.ElapsedMilliseconds < timeout && (access==Access.Control || valid()))
@@ -414,26 +418,37 @@ namespace JtdxAutoCq
 
         T WithRig<T>(Func<bool> permitted,T unavailable,Func<T> operation)
         {
+            if (Timing!=null) Timing.Step("проверка процесса OmniRig");
             VerifyAccess();
             if (!permitted()) return unavailable;
             valid = permitted;
+            if (Timing!=null) Timing.Step("подключение к OmniRig");
             object omni = Activator.CreateInstance(Type.GetTypeFromProgID("OmniRig.OmniRigX",true));
             IConnectionPoint cp = null;
             int cookie = 0;
             try
             {
+                if (Timing!=null) Timing.Step("чтение OmniRig Rig1");
                 rig = ((dynamic)omni).Rig1;
                 string model = (string)rig.RigType;
                 if (model != "IC-7300-DATA-FIL1" && model != "IC-7300-DATA" && model != "IC-7300")
                     return unavailable;
+                if (Timing!=null) Timing.Step("подписка на ответы OmniRig");
                 Guid g = typeof(IRemoteRigEvents).GUID;
                 ((IConnectionPointContainer)omni).FindConnectionPoint(ref g,out cp);
                 cp.Advise(this,out cookie);
                 return operation();
             }
+            catch (Exception error)
+            {
+                if (Timing!=null) Timing.Failed(error);
+                throw;
+            }
             finally
             {
+                if (Timing!=null) Timing.Step("отписка от ответов OmniRig");
                 if (cp != null && cookie != 0) cp.Unadvise(cookie);
+                if (Timing!=null) Timing.Step("освобождение COM OmniRig");
                 if (cp != null) Marshal.ReleaseComObject(cp);
                 if (rig != null) Marshal.ReleaseComObject((object)rig);
                 Marshal.ReleaseComObject(omni);

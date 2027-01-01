@@ -70,6 +70,8 @@ function render(source) {
         'JTDX decoding': 'decode-diagnostics',
         'Разбор сеанса': 'session-trace',
         'Review a session': 'session-trace',
+        'Задержки при остановке': 'stop-timing',
+        'Stop timing': 'stop-timing',
         'Экспорт связей в LogHX': 'log-recovery',
         'Export contacts to LogHX': 'log-recovery'
       };

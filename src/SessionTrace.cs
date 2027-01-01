@@ -20,6 +20,8 @@ namespace JtdxAutoCq
         public bool Connected;
         [System.ComponentModel.DefaultValue(false)]
         public bool TuneRxConfirmed;
+        [System.ComponentModel.DefaultValue(false)]
+        public bool Timing;
     }
 
     public sealed class SessionTrace
@@ -133,6 +135,7 @@ namespace JtdxAutoCq
     {
         readonly Queue<TraceFrame> frames = new Queue<TraceFrame>();
         SessionTrace header;
+        DateTime stopped;
         internal bool Active { get; private set; }
 
         internal void Start(DateTime now, RadioStatus status, AutoCqOptions options, bool native, string operation)
@@ -152,6 +155,20 @@ namespace JtdxAutoCq
         internal void Add(TraceFrame frame)
         {
             if (!Active) return;
+            Append(frame);
+        }
+
+        // Keep only timing records for a bounded interval after Stop. Use
+        // Decision so older readers can still load and replay the XML.
+        internal void Timing(DateTime now,string text)
+        {
+            // Allow one final UI tick after the 30 s diagnostics timeout.
+            if (header==null || !Active && (now<stopped || now-stopped>TimeSpan.FromSeconds(32))) return;
+            Append(new TraceFrame { Kind=TraceEvent.Decision, Timing=true, AtUtc=now, Text=text });
+        }
+
+        void Append(TraceFrame frame)
+        {
             frames.Enqueue(frame);
             while (frames.Count > SessionTrace.MaxFrames || frame.AtUtc - frames.Peek().AtUtc > TimeSpan.FromMinutes(20))
             {
@@ -162,7 +179,7 @@ namespace JtdxAutoCq
             }
         }
 
-        internal void Stop() { Active = false; }
+        internal void Stop() { Active = false; stopped=DateTime.UtcNow; }
 
         internal SessionTrace Snapshot()
         {

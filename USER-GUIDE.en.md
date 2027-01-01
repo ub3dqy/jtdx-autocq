@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.82 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.83 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -489,6 +489,26 @@ AutoCQ keeps up to 20 minutes of the latest session events in memory. Use **«С
 To compare settings for CQ or ordinary station monitoring, choose **«Настройки из записи»** (Recorded settings) or a saved profile and click **«Прогнать запись»** (Replay trace). AutoCQ compares commands offline and shows the first difference it finds. You can also use the timeline and filters to review award and expedition sessions.
 
 ![A session timeline with AutoCQ commands and JTDX transmissions](docs/session-trace-demo.png)
+
+### Stop timing
+
+If contact with the IC-7300 is lost during transmission, check TX on the radio immediately. If transmission continues, stop it manually. Review the timeline afterwards.
+
+1. Open **«Журнал и дипломы → Разбор сеанса»** (Review a session) and check **«Задержки и остановки»** (Delays and stops). The filter covers the entire session regardless of the callsign entered.
+2. Select a row to read the details below the list. The left column shows when AutoCQ recorded the event in UTC.
+3. Click **«Текущий сеанс»** (Current session) to refresh the readings. AutoCQ tracks the response for up to 30 seconds. When there are retries, measurements start with the first command. Click **«Сохранить XML…»** (Save XML) before starting a new session to keep the record.
+
+| Entry | Meaning |
+|---|---|
+| IC-7300 · без замера | Time without fresh readings, the delayed polling stage and the active check. With USB recovery enabled, the link check can stop automation even in warning-only mode for SWR and Po. |
+| IC-7300 · задержка опроса | Time spent polling and waiting for the AutoCQ window to process the result. If readings go stale after a QSO, the log also shows how recently JTDX logged it. Timing alone cannot establish the cause. |
+| HaltTX · JTDX UDP | Time from sending the command to the JTDX log timestamp for handling it, followed by the extra time until AutoCQ read the line. |
+| HaltTX · JTDX PTT Off | Time from sending the command until JTDX logged PTT Off. |
+| HaltTX · IC-7300 подтвердил RX | Time until a complete reading confirmed receive on the radio. Only polls started after the command count. |
+
+A missing event leaves that part of the sequence unknown. In particular, PTT Off in JTDX cannot guarantee the radio has switched to receive. Search %LOCALAPPDATA%\JtdxAutoCQ\runtime.log for «без замера», «задержка опроса» and «HaltTX» to find the same measurements.
+
+![OmniRig polling stage and JTDX and IC-7300 response times after a stop](docs/stop-timing-demo.png)
 
 ## Main logbook and profiles
 
