@@ -1,6 +1,6 @@
 # Using AutoCQ
 
-Guide for AutoCQ 0.9.83 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
+Guide for AutoCQ 0.9.84 · **UB3DQY** · [Русский](USER-GUIDE.md) · [Project overview](README.en.md)
 
 AutoCQ lets JTDX continue after each contact. It remembers callers while you are busy, then answers the next station or calls CQ again. You choose the session length and selection rules.
 
@@ -426,7 +426,11 @@ An exact callsign target is checked for that callsign. A pattern target is compl
 
 If a station answers another operator, AutoCQ skips the repeat and continues searching. Even on the last allowed attempt, the station stays off the five-minute pause list. A fresh CQ or RR73 from that station in the left pane makes it eligible again. Incoming callers still have priority.
 
-![W4ABC missed two calls. W5ABC answered another operator and AutoCQ calls W5ABC again on RR73](docs/monitor-timeouts-demo.png)
+When JTDX ends a call after a missed decode, the callsign may remain in the DX field. AutoCQ blocks an automatic repeat for that callsign and keeps monitoring. If JTDX turns Enable Tx back on, AutoCQ checks for a manual selection. Without one, it cancels the repeat, waits for confirmation of receive mode and checks fresh messages.
+
+In this example, W4ABC missed both calls and is on pause. The call to W5ABC ended after the first attempt. When W5ABC sent a new RR73, AutoCQ selected W5ABC again.
+
+![W4ABC is on pause while AutoCQ calls W5ABC again on a fresh RR73](docs/monitor-timeouts-demo.png)
 
 Each row shows the remaining time and the local time when the pause ends. After five minutes the row disappears. Another call requires a fresh message. Use «Снять отметку попытки» in the left-pane tab to retry sooner. Stopping monitoring clears the list.
 

@@ -16,8 +16,8 @@ using System.Xml;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.9.83.0")]
-[assembly: AssemblyFileVersion("0.9.83.0")]
+[assembly: AssemblyVersion("0.9.84.0")]
+[assembly: AssemblyFileVersion("0.9.84.0")]
 [assembly: AssemblyTitle(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyProduct(JtdxAutoCq.AppBrand.DisplayName)]
 [assembly: AssemblyCompany(JtdxAutoCq.AppBrand.Author)]
@@ -202,7 +202,7 @@ namespace JtdxAutoCq
 
     public sealed partial class MainForm : Form
     {
-        const string ModuleVersion = "0.9.83";
+        const string ModuleVersion = "0.9.84";
         public const string DefaultJtdxPath = @"C:\JTDX64\160-32A-rc10\bin\jtdx.exe";
         const string NativeQueueHash = JtdxPatcher.PatchedHash;
         static readonly Color Navy = Color.FromArgb(17, 31, 53);
@@ -703,7 +703,7 @@ namespace JtdxAutoCq
         }
         void UpdateListHint()
         {
-            listHint.Text = lists.SelectedIndex==2 ? "Пауза 5 минут только после лимита вызовов без ответа. Если станция ответила другому, ждём новое CQ или RR73."
+            listHint.Text = lists.SelectedIndex==2 ? "Пауза 5 минут только после лимита вызовов без ответа. После прерванного вызова ждём новый CQ или RR73."
                 : engine.Monitoring && lists.SelectedIndex==0 ? "Сначала ответы на ваш позывной, затем поиск целей. Исключения DXCC действуют."
                 : engine.Monitoring ? "Можно вручную позвать любую станцию: выберите её слева в JTDX или здесь и нажмите «Позвать выбранную»."
                 : lists.SelectedIndex == 1 ? "Свежие CQ, 73, RRR и RR73 из левого окна JTDX. Двойной щелчок выбирает станцию."
@@ -1016,9 +1016,13 @@ namespace JtdxAutoCq
                     : Callsign.Clean(decode.Message.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[1]);
                 DemoCall(demoPeer, CallerQueue.ReplyFirst(decode, engine.Status.Mode)); return;
             }
-            UpdateNativeSelection(DateTime.UtcNow);
+            // Keep the old AutoSeq call blocked until the replacement Reply is
+            // on its way. The scoped gate affects PTT, not processing a Reply.
+            bool releaseAfterReply = engine.Monitoring && heldRetryCall != null;
+            if (!releaseAfterReply) UpdateNativeSelection(DateTime.UtcNow);
             DiagnosticEvent("TX COMMAND " + (queued ? "QueueReply" : "Reply") + " message=" + decode.Message + " time=" + decode.Milliseconds + " snr=" + decode.Snr + " df=" + decode.DeltaFrequency + " endpoint=" + client);
             Send(queued ? QtPacket.ReplyToCaller(clientId, schema, decode) : QtPacket.ReplyToVisibleCq(clientId, schema, decode));
+            if (releaseAfterReply) UpdateNativeSelection(DateTime.UtcNow);
         }
         void SendDirectCall(string call)
         {

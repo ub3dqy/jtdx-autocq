@@ -86,6 +86,30 @@ class AutoCqTests
         e.OnStatus(S(false, ""), At); e.Start(At);
         return e;
     }
+    static AutoCqEngine ReleasedMonitor(out List<string> commands, string mode = "FT8", int limit = 2)
+    {
+        var e = MonitorActive(out commands);
+        e.Stop("fixture", false);
+        e.Options.CallAttempts = limit;
+        var idle = S(false, ""); idle.Mode = mode;
+        e.OnStatus(idle, At); e.Start(At);
+        double slot = mode == "FT4" ? 7.5 : 15;
+        var first = D(At.AddSeconds(slot), "JA2ZZB", "RR73");
+        first.Message = "W9XYZ JA2ZZB RR73"; first.IsNew = false; first.Mode = mode == "FT4" ? ":" : "~";
+        var tx = At.AddSeconds(2 * slot);
+        e.OnDecode(first, tx.AddSeconds(-0.6)); e.Tick(tx.AddSeconds(-0.5), true);
+        var selected = S(true, "JA2ZZB"); selected.Mode = mode;
+        e.OnStatus(selected, tx.AddSeconds(-0.3));
+        e.OnLine(Tx(tx, "JA2ZZB", "-11").Replace("FT8:", mode + ":"), tx);
+        var end = At.AddSeconds(4 * slot - 0.7);
+        e.OnLine("Halt Tx triggered at RX:  Called station not decoded + QString::number(m_no_decode) + periods in row", end);
+        idle = S(false, "JA2ZZB"); idle.Mode = mode;
+        e.OnStatus(idle, end.AddMilliseconds(60)); e.Tick(end.AddMilliseconds(80), true);
+        e.OnDecode(first, end.AddMilliseconds(90)); e.Tick(end.AddMilliseconds(100), true);
+        Assert(e.Monitoring && e.HoldRetryForCall == "JA2ZZB" && commands.SequenceEqual(new[] { "REPLY " + first.Message }),
+            "The old DX could restart on its own or its original sign-off was reused");
+        return e;
+    }
     static AutoCqEngine TerminalHaltRace(out List<string> commands, bool monitorMode, string mode, bool logged,
         AwardSearch awards = null, ExpeditionSearch expeditions = null)
     {
@@ -4493,6 +4517,96 @@ class AutoCqTests
                         target = CqD(At.AddSeconds(105), "JA3ZZC"); target.IsNew = false;
                         e.OnDecode(target, At.AddSeconds(119)); e.Tick(At.AddSeconds(119.1), true);
                         Assert(commands.Last() == "REPLY CQ JA3ZZC FN20", "Monitoring failed to select a new target after an old status");
+                    }
+                });
+                Run("Monitor blocks a retained AutoSeq call until a fresh CQ or RR73 wins selection in FT8 and FT4", () => {
+                    foreach (string mode in new[] { "FT8", "FT4" })
+                    foreach (string message in new[] { "CQ JA2ZZB FN20", "W3ABC JA2ZZB RR73" })
+                    foreach (string restart in new[] { "none", "ack first", "RX first" })
+                    {
+                        List<string> commands;
+                        var e = ReleasedMonitor(out commands, mode);
+                        double slot = mode == "FT4" ? 7.5 : 15;
+                        var now = At.AddSeconds(14 * slot - 0.8);
+                        e.Tick(now.AddSeconds(-1), true);
+                        Assert(e.HoldRetryForCall == "JA2ZZB" && !e.Cqs.MonitorTimeouts(now).Any(), "Premature pause or release");
+                        var fresh = CqD(At.AddSeconds(13 * slot), "JA2ZZB");
+                        fresh.Mode = mode == "FT4" ? ":" : "~"; fresh.Message = message;
+                        e.OnDecode(fresh, now);
+                        var enabled = S(true, "JA2ZZB"); enabled.Mode = mode;
+                        if (restart != "none") e.OnStatus(enabled, now);
+                        e.Tick(now.AddMilliseconds(100), true);
+                        Assert(e.HoldRetryForCall == "JA2ZZB" && commands.Count == 1, "Call before a visible decode");
+                        fresh.IsNew = false; e.OnDecode(fresh, now.AddMilliseconds(150));
+                        if (restart != "none")
+                        {
+                            e.Tick(now.AddSeconds(1.01), true);
+                            e.Tick(now.AddSeconds(1.05), true);
+                            Assert(e.Monitoring && e.HoldRetryForCall == "JA2ZZB" && commands.Count == 2 && commands.Last() == "HALT",
+                                "AutoSeq restart was not cancelled exactly once");
+                            var idle = S(false, "JA2ZZB"); idle.Mode = mode;
+                            const string ack = "Halt Tx triggered at RX: UDP request";
+                            if (restart == "ack first") e.OnLine(ack, now.AddSeconds(1.1));
+                            else
+                            {
+                                e.OnStatus(idle, now.AddSeconds(1.1));
+                                e.OnLine(now.ToString("yyyyMMdd_HHmmss.fff") + "(0)  " + ack, now.AddSeconds(1.11));
+                            }
+                            e.Tick(now.AddSeconds(1.15), true);
+                            Assert(commands.Count == 2 && e.HoldRetryForCall == "JA2ZZB", "Released before both Halt and RX");
+                            if (restart == "ack first") e.OnStatus(idle, now.AddSeconds(1.2));
+                            else e.OnLine(ack, now.AddSeconds(1.2));
+                        }
+                        var chosen = now.AddSeconds(restart == "none" ? 0.2 : 1.25);
+                        e.Tick(chosen, true); e.Tick(chosen.AddMilliseconds(25), true);
+                        Assert(e.Monitoring && e.HoldRetryForCall == null && commands.Last() == "REPLY " + message && e.ReplyCommands == 2,
+                            "Missing or duplicate new selection for " + message + " in " + mode + " " + restart);
+                        e.OnStatus(enabled, chosen.AddMilliseconds(40));
+                        e.OnLine(Tx(At.AddSeconds(14 * slot), "JA2ZZB", "-09").Replace("FT8:", mode + ":"), chosen.AddSeconds(1));
+                        Assert(e.Monitoring && e.ReplyCommands == 2, "Authorised TX stopped monitoring");
+                    }
+                });
+                Run("Released monitor call respects pauses, incoming callers and manual selection", () => {
+                    List<string> commands;
+                    var e = ReleasedMonitor(out commands, limit: 1);
+                    DateTime now = At.AddSeconds(89);
+                    var fresh = CqD(At.AddSeconds(75), "JA2ZZB"); fresh.IsNew = false;
+                    e.OnDecode(fresh, now); e.Tick(now, true);
+                    Assert(e.Cqs.MonitorTimeouts(now).Count() == 1 && e.HoldRetryForCall == "JA2ZZB" && commands.Count == 1,
+                        "A new CQ bypassed the configured limit");
+                    e = ReleasedMonitor(out commands);
+                    e.OnDecode(fresh, now); e.OnDecode(D(At.AddSeconds(75), "W2ABC", "-10"), now); e.Tick(now, true);
+                    Assert(e.Monitoring && e.HoldRetryForCall == null && commands.Last().Contains("W2ABC"), "Incoming caller lost priority");
+                    e = ReleasedMonitor(out commands);
+                    e.OnStatus(S(true, "JA2ZZB"), now); e.Tick(now, true);
+                    e.OnLine(ManualSelection(now, "JA2ZZB"), now.AddMilliseconds(300)); e.Tick(now.AddSeconds(1.2), true);
+                    Assert(e.Monitoring && e.HoldRetryForCall == null && commands.Count == 1, "A genuine double-click was cancelled");
+                });
+                Run("Released monitor call never authorizes TX, unrelated DX, manual stop or a lost Halt acknowledgement", () => {
+                    foreach (string action in new[] { "TX", "other", "stop", "timeout", "frequency", "TX during halt" })
+                    {
+                        List<string> commands;
+                        var e = ReleasedMonitor(out commands);
+                        DateTime now = At.AddSeconds(89);
+                        var enabled = S(true, action == "other" ? "JA3ZZC" : "JA2ZZB");
+                        if (action == "frequency") enabled.Frequency++;
+                        e.OnStatus(enabled, now);
+                        if (action == "TX") e.OnLine(Tx(now.AddSeconds(1), "JA2ZZB", "-09"), now.AddSeconds(1));
+                        if (action == "stop") e.OnLine("Halt Tx triggered at RX: button", now.AddMilliseconds(80));
+                        e.Tick(now.AddSeconds(1.1), true);
+                        if (action == "timeout")
+                        {
+                            Assert(e.Monitoring, "Stopped before the acknowledgement window");
+                            e.OnStatus(S(false, "JA2ZZB"), now.AddSeconds(1.2));
+                            e.Tick(now.AddSeconds(7.2), true);
+                        }
+                        if (action == "TX during halt")
+                        {
+                            var tx = S(true, "JA2ZZB"); tx.Transmitting = true;
+                            e.OnStatus(tx, now.AddSeconds(1.2));
+                            e.Tick(now.AddSeconds(1.25), true);
+                        }
+                        Assert(!e.Armed && e.HoldRetryForCall == null && e.ReplyCommands == 1, "Unsafe restart after " + action);
                     }
                 });
                 Run("A native counter stop reports the attempt limit only when the calls reached it", () => {

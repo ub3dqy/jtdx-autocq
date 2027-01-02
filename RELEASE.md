@@ -1,19 +1,17 @@
-# AutoCQ 0.9.83
+# AutoCQ 0.9.84
 
 ## Русский
 
-- В «Журнал и дипломы → Разбор сеанса» появился фильтр «Задержки и остановки». Выберите событие, чтобы увидеть подробности.
-- При задержке показаний IC-7300 AutoCQ записывает этап опроса OmniRig, код команды CI-V и время ожидания. Если JTDX недавно записал QSO, в журнале будет видно, сколько времени с тех пор прошло.
-- После аварийной остановки можно отдельно увидеть время обработки HaltTX в JTDX, снятия PTT по журналу и подтверждения приёма от IC-7300. Эти замеры сохраняются в XML сеанса и runtime.log.
-- Пороги защиты и порядок остановки сохранены. При потере связи во время передачи проверьте TX на аппарате.
+- Исправлена остановка мониторинга FT8 и FT4 после пропущенного декодирования. Если JTDX сохранил прежний позывной, AutoCQ блокирует самопроизвольный повтор вызова.
+- По новому CQ или RR73 AutoCQ снова может выбрать эту станцию. Старая строка не запускает вызов. Входящие вызовы сохраняют приоритет, а пауза на пять минут начинается только после исчерпания лимита вызовов без ответа.
+- Если JTDX сам включил «Разреш. Tx», AutoCQ отменяет повтор и ждёт подтверждения приёма. Ручной выбор двойным щелчком сохраняется. При передаче вне выбранной цели или отсутствии подтверждения остановки защита по-прежнему выключит автомат.
 
 Для обновления остановите автомат и закройте JTDX. LogHX можно оставить открытым. Установите обновление через окно «Обновления», нажмите «1. Подготовить» и запустите JTDX обычным способом.
 
 ## English
 
-- Open Review a session and check «Задержки и остановки» (Delays and stops). Select an event to see the details.
-- When IC-7300 readings are late, AutoCQ records the OmniRig polling stage, CI-V command and elapsed time. The log also shows the time since a recent QSO entry in JTDX.
-- After a protective stop, the timeline separates the JTDX HaltTX log entry, PTT Off and confirmed receive from the IC-7300. These timings are included in session XML and runtime.log.
-- Protection thresholds and stop behavior are unchanged. If contact is lost during transmission, check TX on the radio.
+- Fixed an unexpected stop in FT8 and FT4 monitoring after a missed decode. AutoCQ blocks JTDX from restarting an interrupted call when the old DX is still selected.
+- AutoCQ can select the station again on a fresh CQ or RR73. Replaying the old line cannot trigger a call. Incoming callers keep priority and the five-minute pause starts only at the configured unanswered call limit.
+- If JTDX turns Enable Tx back on by itself, AutoCQ cancels the repeat and waits for confirmation of receive mode. Manual double-clicks still work. An actual transmission outside the selected target or a missing stop confirmation still stops automation.
 
 To update, stop automation and close JTDX. LogHX can stay open. Install the release through Updates, click «1. Подготовить» (Prepare) and start JTDX as usual.

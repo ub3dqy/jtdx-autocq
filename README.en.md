@@ -21,7 +21,7 @@ You could let it work for an hour, answering callers and looking for another sta
 - **Find expeditions and rare stations.** See announcements and recent spots for DX trips, field activations, rare RDA districts, and wanted DXCC entities. [Start a search](USER-GUIDE.en.md#expeditions-and-rare-stations)
 - **Answer incoming calls in every mode.** A station calling you takes priority over the next CQ or outgoing call. Fresh calls from stations you have already worked can join the queue. AutoCQ skips stations on your DXCC exclusion list.
 - **Update from the application.** Notify you about new releases and show download percentage, transferred size, speed and estimated time remaining. Install when you choose.
-- **Show monitoring retry pauses.** The five-minute pause starts only at the configured unanswered call limit. If a station answers someone else, AutoCQ can call it again on a fresh CQ or RR73. [How retries work](USER-GUIDE.en.md#stations-that-did-not-answer)
+- **Keep monitoring after an interrupted call.** If JTDX stops because it missed a decode or the station answered someone else, AutoCQ blocks an automatic restart. AutoCQ can select that station again on a fresh CQ or RR73. The five-minute pause starts only at the configured unanswered call limit. [How retries work](USER-GUIDE.en.md#stations-that-did-not-answer)
 
 Audio, radio control, filters and left-pane clearing remain JTDX settings. The current interface is in Russian; the guide translates the button labels.
 

@@ -288,8 +288,16 @@ namespace JtdxAutoCq
         {
             get { return busyRecipient != null && waitingCall == null && lastAttemptReplySlot != lastInitialSlot + 1; }
         }
-        // Block only this DX while JTDX finishes decoding the reply window.
-        public string HoldRetryForCall { get { return Armed && (InitialCallLimitReached || AnsweredElsewhere) ? attemptCall : null; } }
+        // JTDX can retain the DX and its AutoSeq step after a native stop.
+        // Keep the PTT gate scoped to that DX until we select a new exchange.
+        public string HoldRetryForCall
+        {
+            get
+            {
+                if (!Armed) return null;
+                return InitialCallLimitReached || AnsweredElsewhere ? attemptCall : releasedMonitorCall;
+            }
+        }
         ulong sessionFrequency;
         string sessionMode, loggedCall, lastContact;
         bool sessionPeriod, pending, commandOutstanding, everEnabled, notifiedLateStart;
@@ -340,7 +348,8 @@ namespace JtdxAutoCq
         TimeSpan pausedRemaining;
         MonitorTargets monitorTargets;
         SessionContact sessionContact;
-        string manualMonitorCall, incomingMonitorCall, unconfirmedManualCall;
+        string manualMonitorCall, incomingMonitorCall, unconfirmedManualCall, releasedMonitorCall;
+        DateTime? monitorRetryHaltAt;
         DateTime sessionStartedAt, manualSelectionDeadline;
         DateTime? tuneStoppedAt;
         internal DateTime? TuneReleasedAt { get; private set; }
@@ -375,7 +384,8 @@ namespace JtdxAutoCq
             sessionStartedAt = now;
             tuneStoppedAt = TuneReleasedAt = null;
             notifiedLateStart = false;
-            unconfirmedManualCall = null;
+            unconfirmedManualCall = releasedMonitorCall = null;
+            monitorRetryHaltAt = null;
             if (Options.MonitorEnabled || awards != null || expeditions != null)
             {
                 if (awards == null && expeditions == null && Options.MonitorTargetCount == 0)
@@ -446,7 +456,8 @@ namespace JtdxAutoCq
             monitorTargets = null;
             Awards = null;
             Expeditions = null;
-            unconfirmedManualCall = null;
+            unconfirmedManualCall = releasedMonitorCall = null;
+            monitorRetryHaltAt = null;
             ResetContact();
             sentAcknowledgedReports.Clear();
             // Send Halt TX before the UI and the diagnostic log can block.
@@ -918,7 +929,10 @@ namespace JtdxAutoCq
                 return;
             }
             if (cqHaltExpected && reason.IndexOf("UDP request",StringComparison.Ordinal) >= 0)
-            { cqHaltExpected = false; handoffHaltAcknowledged = cqListening; unexplainedStop = null; return; }
+            {
+                if (monitorRetryHaltAt.HasValue && (RadioTime(line) ?? now) < monitorRetryHaltAt.Value.AddMilliseconds(-1)) return;
+                cqHaltExpected = false; handoffHaltAcknowledged = cqListening; unexplainedStop = null; return;
+            }
             bool finalStop = reason.IndexOf(": FIN, end of QSO", StringComparison.Ordinal) >= 0;
             bool normalEnd = reason.IndexOf("end of QSO", StringComparison.Ordinal) >= 0
                 || reason.IndexOf("S73, none received", StringComparison.Ordinal) >= 0
@@ -948,6 +962,11 @@ namespace JtdxAutoCq
                     // The module may already have asked for Halt on the same
                     // boundary. Consume that reply too if it is still in flight.
                     if (stoppingRetry != null) cqHaltExpected = true;
+                    if (Monitoring && UseNativeSelection && currentContact == CleanCall(lastContact))
+                    {
+                        releasedMonitorCall = currentContact;
+                        Diagnostic("Мониторинг. Повтор JTDX для " + currentContact + " заблокирован до нового выбора станции.");
+                    }
                     ContinueAfterRetry(stoppingRetry ?? lastContact, now, busyTarget, noDecode);
                     return;
                 }
@@ -1038,6 +1057,8 @@ namespace JtdxAutoCq
 
         void BeginCommand(DateTime now, DecodedMessage decode = null)
         {
+            releasedMonitorCall = null;
+            monitorRetryHaltAt = null;
             commandOutstanding = true;
             commandIssuedAt = now;
             commandDeadline = now + CommandConfirmationTimeout;
@@ -1443,7 +1464,7 @@ namespace JtdxAutoCq
             ResetCqRound(keepPendingHalt: cqHaltExpected);
             string peer = CleanCall(w[0]), own = CleanCall(w[1]);
             if (Status != null && !String.IsNullOrEmpty(Status.DeCall) && own != CleanCall(Status.DeCall)) return;
-            if (Monitoring && peer != selectedQueuedCall && peer != pendingOwner)
+            if (Monitoring && (peer == releasedMonitorCall || peer != selectedQueuedCall && peer != pendingOwner))
             { Stop("JTDX начал передачу вне цели мониторинга. Мониторинг выключен.", true); return; }
             if (peer != waitingCall && ((Awaiting73 && now < waitUntil) || ReverseExchangePending))
             { Stop("Передача другой станции началась до окончания ожидания 73. Автомат выключен.", true); return; }
@@ -1940,11 +1961,32 @@ namespace JtdxAutoCq
                 if(commandOutstanding && replyTarget==null && Status!=null && !Status.Transmitting && String.IsNullOrEmpty(Status.DxCall) && lastCqTime==DateTime.MinValue)
                 {commandOutstanding=false;expectedPeriod=null;pending=false;}
             }
+            if (monitorRetryHaltAt.HasValue)
+            {
+                if (Status.Transmitting)
+                { Stop("JTDX начал передачу во время отмены повтора. Мониторинг выключен.", true); return; }
+                if (now >= monitorRetryHaltAt.Value + CommandConfirmationTimeout)
+                { Stop("JTDX не подтвердил остановку повтора для " + releasedMonitorCall + ". Мониторинг выключен.", true); return; }
+                if (cqHaltExpected || Status.TxEnabled) return;
+                monitorRetryHaltAt = null;
+                Diagnostic("JTDX подтвердил отмену повтора для " + releasedMonitorCall + ". Продолжаю мониторинг.");
+            }
             if (unconfirmedManualCall != null)
             {
                 if (now >= manualSelectionDeadline)
                 {
-                    if (!Monitoring && Status.TxFirst != sessionPeriod) StopForRadioStatus(Status, true);
+                    // AutoSeq may re-enable the old call on another station's RR73.
+                    // The scoped gate is still holding PTT. Let a real double-click
+                    // win first, then cancel only that stale Enable Tx and wait for RX.
+                    if (Monitoring && unconfirmedManualCall == releasedMonitorCall && !pending && !commandOutstanding
+                        && Status.TxEnabled && !Status.Transmitting && Status.TxFirst == sessionPeriod)
+                    {
+                        monitorRetryHaltAt = now;
+                        cqHaltExpected = true;
+                        RequestHalt();
+                        Notice("Отменяю повтор JTDX для " + releasedMonitorCall + ". Жду подтверждения приёма.");
+                    }
+                    else if (!Monitoring && Status.TxFirst != sessionPeriod) StopForRadioStatus(Status, true);
                     else
                         Stop("JTDX включил передачу для " + unconfirmedManualCall + " без подтверждения выбора. "
                             + (Monitoring ? "Мониторинг выключен." : "Автомат выключен."), true);

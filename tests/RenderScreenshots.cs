@@ -120,6 +120,7 @@ static class RenderScreenshots
         {
             ((Timer)Field(form, "timer")).Stop();
             var engine = (AutoCqEngine)Field(form, "engine");
+            engine.UseNativeSelection = true;
             engine.Options.MonitorCalls = new[] { "W4ABC", "W5ABC" };
             ((CheckBox)Field(form, "monitor")).Checked = true;
             DateTime now = DateTime.UtcNow;
@@ -146,14 +147,21 @@ static class RenderScreenshots
             receive(105, "CQ W5ABC FN20");
             sent(120, "W5ABC");
             ((TextBox)Field(form, "journal")).Clear();
-            engine.OnLine(at.AddSeconds(135).ToString("yyyyMMdd_HHmmss") + " -08 0.1 1450 ~ W9XYZ W5ABC -17", at.AddSeconds(149));
-            stop(149, "readFromStdout, not owner of the frequency or reply to other");
+            engine.OnLine("Halt Tx triggered at RX: Called station not decoded", at.AddSeconds(149));
+            Invoke(form, "SetDemoStatus", false, false, "W5ABC", true);
+            engine.Tick(at.AddSeconds(149.1), true);
+            if (engine.HoldRetryForCall != "W5ABC") throw new Exception("Stale AutoSeq call is not blocked");
+            engine.OnStatus(new RadioStatus { Frequency = 14074000, Mode = "FT8", DxCall = "W5ABC",
+                DeCall = "K1ABC", TxEnabled = true, TxFirst = true }, at.AddSeconds(178.5));
             receive(165, "W9XYZ W5ABC RR73");
+            engine.Tick(at.AddSeconds(179.6), true);
+            engine.Tick(at.AddSeconds(179.8), true);
             ((TabControl)Field(form,"lists")).SelectedIndex = 2;
             Invoke(form, "UpdateEditors");
             Invoke(form, "UpdateUi");
             var view = (ListView)Field(form,"timeoutView");
-            if (view.Items.Count != 1 || view.Items[0].Text != "W4ABC" || engine.Status.DxCall != "W5ABC")
+            if (view.Items.Count != 1 || view.Items[0].Text != "W4ABC" || engine.Status.DxCall != "W5ABC"
+                || !engine.Monitoring || engine.HoldRetryForCall != null || engine.ReplyCommands != 3)
                 throw new Exception("Expected W4ABC on pause and W5ABC selected. Rows " + view.Items.Count
                     + ", DX " + engine.Status.DxCall + Environment.NewLine + ((TextBox)Field(form, "journal")).Text);
             Save(form, Path.Combine(directory, "monitor-timeouts-demo.png"));

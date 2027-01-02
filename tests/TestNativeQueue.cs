@@ -84,6 +84,47 @@ static class TestNativeQueue
         finally { Marshal.FreeHGlobal(buffer); }
     }
 
+    // Feed the real monitor decision to the native PTT gate, including the
+    // receive interval in which JTDX still has the previous DX selected.
+    static void CheckMonitorRetry(Control control, JtdxAutoCq.RadioStatus radio, Func<int> ptt)
+    {
+        var engine = new JtdxAutoCq.AutoCqEngine { UseNativeSelection = true };
+        engine.Options.MonitorEnabled = true;
+        engine.Options.MonitorCalls = new[] { radio.DxCall };
+        engine.Options.CallAttempts = 2;
+        var start = new DateTime(2025, 11, 7, 12, 0, 0, DateTimeKind.Utc);
+        double slot = radio.Mode == "FT4" ? 7.5 : 15;
+        Func<bool, string, JtdxAutoCq.RadioStatus> status = (enabled, call) => new JtdxAutoCq.RadioStatus {
+            Mode = radio.Mode, Frequency = radio.Frequency, DeCall = "K1ABC", DxCall = call, TxFirst = true, TxEnabled = enabled };
+        Action refresh = () => Send(control, JtdxAutoCq.QtPacket.HoldNativeSelection("JTDX", 2,
+            engine.HoldNativeSelection, engine.Armed, radio: engine.Status, holdRetryForCall: engine.HoldRetryForCall));
+        Action<int, string> visible = (number, message) => {
+            var heard = start.AddSeconds(number * slot);
+            var now = heard.AddSeconds(slot - 0.6);
+            engine.OnDecode(new JtdxAutoCq.DecodedMessage { Mode = radio.Mode == "FT4" ? ":" : "~",
+                Milliseconds = (uint)heard.TimeOfDay.TotalMilliseconds, Message = message, IsNew = false }, now);
+            engine.Tick(now, true);
+            refresh();
+        };
+        engine.OnStatus(status(false, ""), start);
+        engine.Start(start);
+        visible(1, "CQ " + radio.DxCall + " JO31");
+        var tx = start.AddSeconds(2 * slot);
+        engine.OnStatus(status(true, radio.DxCall), tx);
+        engine.OnLine(tx.ToString("yyyyMMdd_HHmmss") + ".000(0) Transmitting 3.573 MHz + 1500Hz "
+            + radio.Mode + ": " + radio.DxCall + " K1ABC -12", tx);
+        var end = start.AddSeconds(4 * slot - 0.5);
+        engine.OnStatus(status(false, radio.DxCall), end);
+        engine.OnLine("Halt Tx triggered at RX: Called station not decoded", end);
+        engine.Tick(end, true);
+        refresh();
+        Check(engine.Monitoring && engine.ReplyCommands == 1 && ptt() == 0,
+            radio.Mode + " retained AutoSeq DX cannot key PTT after an early stop");
+        visible(13, "W9XYZ " + radio.DxCall + " RR73");
+        Check(engine.Monitoring && engine.ReplyCommands == 2 && ptt() == 1,
+            radio.Mode + " fresh RR73 selected by the monitor releases the PTT gate");
+    }
+
     static string QtString(IntPtr value)
     {
         IntPtr data = Marshal.ReadIntPtr(value);
@@ -1213,6 +1254,7 @@ static class TestNativeQueue
                 Send(control, retryHold);
                 Marshal.WriteInt64(image, stateRva, 0);
                 Check(ptt(mainWindow) == 1, "The retry hold expires with its AutoCQ lease");
+                CheckMonitorRetry(control, radio, () => ptt(mainWindow));
             }
             radio.Mode = "FT8";
             Marshal.WriteInt16(mode, 28, '8');
